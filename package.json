@@ -1,0 +1,9 @@
+{
+  "name": "segments-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prototype of an internal targeting segments API (case study).",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node --no-warnings server.js", "test": "node --no-warnings --test test/*.test.js" }
+}

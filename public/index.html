@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segments API console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5f5f5f,#a0a0a0);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#181818);--red:#e4002b;--ok:light-dark(#11703a,#4fc47e);--warn:light-dark(#8a5200,#f0b44c);--code:#141414;--codeink:#e8e8e8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code,pre{font-family:"JetBrains Mono",ui-monospace,monospace}code{overflow-wrap:anywhere}
+button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+header{border-top:10px solid var(--ink);padding:18px clamp(16px,3vw,32px) 0;max-width:1400px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:800 clamp(32px,5vw,50px)/1.05 Archivo;font-stretch:112%;margin:0}h1 span{color:var(--red)}
+.sub{margin:6px 0 0;color:var(--mut);max-width:64ch}
+.who{display:grid;gap:6px}.who label{font-size:13px;color:var(--mut)}
+select,input[type=text]{background:var(--bg);border:2px solid var(--ink);border-radius:0;padding:9px 10px;font-size:16px;min-height:44px}
+nav{display:flex;margin-top:18px;border-bottom:2px solid var(--ink);overflow-x:auto}
+nav a{flex:none;padding:12px 16px;color:var(--ink);text-decoration:none;font-weight:700;border-bottom:5px solid transparent;margin-bottom:-2px}
+nav a[aria-current]{border-color:var(--red)}
+.wrap{max-width:1400px;margin:0 auto;padding:20px clamp(16px,3vw,32px) 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:28px;align-items:start}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr)}}
+h2{font:800 28px/1.1 Archivo;font-stretch:112%;margin:0 0 6px}
+h3{font:800 18px/1.2 Archivo;margin:22px 0 8px}
+.lede{color:var(--mut);margin:0 0 16px;max-width:70ch}
+.btn{min-height:44px;padding:9px 16px;border:2px solid var(--ink);background:var(--bg);font-weight:700}
+.btn.pri{background:var(--ink);color:var(--bg)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 8px 6px}
+td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top}
+tbody tr[data-id]{cursor:pointer}tbody tr[data-id]:hover{background:var(--soft)}
+tr.sel{background:var(--soft);box-shadow:inset 5px 0 0 var(--red)}
+.id{font:12px "JetBrains Mono";color:var(--mut)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border:1.5px solid currentColor;margin:1px 2px 1px 0}
+.s-live{color:var(--ok)}.s-draft{color:var(--warn)}.s-retired{color:var(--mut)}
+.k-audience{color:var(--red)}.k-contextual,.k-environment{color:var(--ink)}
+.card{border:2px solid var(--ink);padding:16px;margin-top:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:5px 11px;border:1.5px solid var(--line);background:var(--bg);font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cond{display:grid;grid-template-columns:minmax(0,240px) minmax(0,120px) minmax(0,1fr) 44px;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+@media(max-width:700px){.cond{grid-template-columns:minmax(0,1fr) minmax(0,120px) 44px}.cond .chips{grid-column:1/-1;grid-row:2}}
+.x{width:44px;height:44px;border:1.5px solid var(--line);background:var(--bg);font-size:20px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.field{display:grid;gap:5px}.field>span{font-size:13px;color:var(--mut)}
+.big{font:800 40px/1 Archivo;font-stretch:112%}
+.check{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sev{font:700 12px/1.6 "JetBrains Mono"}
+.sev.pass{color:var(--ok)}.sev.info{color:var(--mut)}.sev.warn{color:var(--warn)}.sev.block{color:var(--red)}
+.st-pass{color:var(--ok)}.st-warn{color:var(--warn)}.st-blocked{color:var(--red)}
+.lines{font:13px/1.7 "JetBrains Mono";margin:6px 0 0;padding:0;list-style:none}
+.err{border-left:6px solid var(--red);padding:12px 14px;background:var(--soft)}
+.ok{border-left:6px solid var(--ok);padding:12px 14px;background:var(--soft)}
+.note{font-size:13px;color:var(--mut)}
+aside{position:sticky;top:12px;background:var(--code);color:var(--codeink);padding:16px;max-height:calc(100vh - 24px);overflow:auto}
+@media(max-width:1000px){aside{position:static;max-height:none}}
+aside h2{font-size:20px;color:#fff}
+aside .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font:600 14px "JetBrains Mono";margin:10px 0}
+.st{padding:2px 8px;color:#111;background:#6fdc9a}.st.e4{background:#ffb4a8}.st.e5{background:#ff6b6b}
+aside pre{font-size:12.5px;line-height:1.5;margin:0 0 12px;white-space:pre-wrap;word-break:break-word;color:#d8d8d8}
+aside .lbl{font-size:13px;color:#9a9a9a;margin:10px 0 4px}
+.hist{list-style:none;margin:8px 0 0;padding:0}
+.hist button{width:100%;text-align:left;background:none;border:0;border-top:1px solid #2e2e2e;color:#cfcfcf;padding:8px 0;font:13px "JetBrains Mono";min-height:40px}
+.m{font:700 13px "JetBrains Mono"}.m.POST,.m.PATCH{color:var(--red)}.m.GET{color:var(--ok)}
+.ep{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.ep p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.codebox{position:relative;background:var(--code);color:var(--codeink);padding:14px;margin:8px 0 16px}
+.codebox pre{margin:0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.copy{position:absolute;top:8px;right:8px;background:#2a2a2a;color:#eee;border:0;padding:6px 10px;font-size:13px;min-height:32px}
+.feed{border-top:2px solid var(--ink);padding:10px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>Segments API<span>.</span></h1>
+      <p class="sub">A working prototype of the internal segments API from the case study. Every click is a real HTTP call to the API on this server, and data is stored in SQLite. Sample data is illustrative.</p>
+    </div>
+    <div class="who">
+      <label for="who">Signed in as</label>
+      <select id="who"></select>
+      <span class="note" id="whoNote"></span>
+    </div>
+  </div>
+  <nav id="nav">
+    <a href="#find">Find</a>
+    <a href="#create">Create and check</a>
+    <a href="#sync">Ad server sync</a>
+    <a href="#audit">Audit log</a>
+    <a href="#docs">API reference</a>
+  </nav>
+</header>
+<div class="wrap">
+  <main id="view"><p class="note">Loading…</p></main>
+  <aside aria-label="Request and response">
+    <h2>Request and response</h2>
+    <div id="insp"><p class="note" style="color:#9a9a9a">Calls to the API appear here.</p></div>
+    <div class="lbl">Recent calls</div>
+    <ul class="hist" id="hist"></ul>
+  </aside>
+</div>
+<script>
+{
+const ROLES = [
+  ['demo-ops', 'Priya, Ops / AM (creator)'],
+  ['demo-datasci', 'Arjun, Data science (publisher)'],
+  ['demo-admin', 'Meera, Platform admin'],
+  ['demo-viewer', 'Reporting service (viewer)'],
+  ['demo-adserver', 'Ad server (service)']
+];
+const NOTES = {
+  'demo-ops': 'Can search, dry-run, create and publish own segments. Modelled segments need data science.',
+  'demo-datasci': 'Can do what Ops can, and publish segments built on modelled signals.',
+  'demo-admin': 'Can retire any segment, read the audit log and override soft checks with a reason.',
+  'demo-viewer': 'Read only.',
+  'demo-adserver': 'Reads the sync feed and nothing else.'
+};
+const S = { token: localStorage.getItem('tok') || 'demo-ops', signals: null, calls: [], active: null, selected: null,
+  draft: null, dry: null, msg: '', cache: {}, cursor: 'c_0', syncRes: null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const blank = () => ({ id: null, name: '', description: '', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: [] }] });
+
+async function api(method, path, body, token) {
+  const tok = token || S.token, headers = { Authorization: 'Bearer ' + tok };
+  if (body) headers['Content-Type'] = 'application/json';
+  const t0 = performance.now();
+  let status = 0, data = null, rid = '';
+  try {
+    const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    status = r.status; rid = r.headers.get('X-Request-Id') || ''; data = await r.json();
+  } catch (e) { data = { error: { code: 'network', message: String(e) } }; }
+  const call = { n: S.calls.length + 1, method, path, headers, body, status, data, ms: Math.round(performance.now() - t0), rid };
+  S.calls.unshift(call); S.calls = S.calls.slice(0, 30); S.active = call; renderInsp();
+  return { status, data };
+}
+function renderInsp() {
+  const c = S.active;
+  if (c) $('insp').innerHTML = `<div class="meta"><span class="m ${c.method}" style="color:#fff">${c.method}</span><span>${esc(c.path)}</span></div>
+    <div class="meta"><span class="st ${c.status >= 500 || !c.status ? 'e5' : c.status >= 400 ? 'e4' : ''}">${c.status || 'ERR'}</span><span>${c.ms} ms round trip</span></div>
+    <div class="lbl">Request headers</div><pre>${esc(Object.entries(c.headers).map(([k, v]) => k + ': ' + v).join('\n'))}</pre>
+    ${c.body ? `<div class="lbl">Request body</div><pre>${esc(JSON.stringify(c.body, null, 2))}</pre>` : ''}
+    <div class="lbl">Response body${c.rid ? ' · ' + esc(c.rid) : ''}</div><pre>${esc(JSON.stringify(c.data, null, 2))}</pre>`;
+  $('hist').innerHTML = S.calls.map(k => `<li><button data-act="call" data-n="${k.n}">${k.status} · ${k.method} ${esc(k.path)}</button></li>`).join('');
+}
+const errBox = r => `<div class="err"><b>${r.status} ${esc(r.data?.error?.code)}</b>: ${esc(r.data?.error?.message)}${r.data?.error?.detail ? '<br>' + esc(r.data.error.detail) : ''}</div>`;
+const tag = (cls, t) => `<span class="tag ${cls}">${esc(t)}</span>`;
+const sigOf = id => (S.signals || []).find(s => s.id === id);
+const ruleText = rules => { if (!rules) return ''; const mode = rules.all ? 'all' : 'any';
+  return rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'eq' : 'not_in'; const v = op === 'eq' ? [c.eq] : c[op];
+    return `<li>${esc(c.signal)} ${op === 'not_in' ? 'NOT IN' : 'IN'} [${v.map(esc).join(', ')}]</li>`; }).join(`<li class="note">${mode === 'all' ? 'AND' : 'OR'}</li>`); };
+
+async function loadSignals() {
+  if (S.signals) return true;
+  const r = await api('GET', '/v1/signals');
+  if (r.status === 200) S.signals = r.data.data; return !!S.signals;
+}
+
+/* ---------- Find ---------- */
+async function vFind() {
+  const f = S.find || (S.find = { q: '', signal: '', status: '' });
+  await loadSignals();
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+  const r = await api('GET', '/v1/segments' + (qs ? '?' + qs : ''));
+  let h = `<h2>Find a segment</h2><p class="lede">Start from what exists. Search by name, signal, owner or status, then reuse or fork.</p>
+  <div class="grid2"><label class="field"><span>Search</span><input type="text" id="fq" value="${esc(f.q)}" placeholder="e.g. auto, travel, seg_2041"></label>
+  <label class="field"><span>Uses signal</span><select id="fsig"><option value="">Any</option>${(S.signals || []).map(s => `<option value="${s.id}" ${f.signal === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
+  <label class="field"><span>Status</span><select id="fst">${['', 'live', 'draft', 'retired'].map(s => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${s || 'Any'}</option>`).join('')}</select></label></div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="search">Search</button></div>`;
+  if (r.status !== 200) return h + `<div style="margin-top:16px">${errBox(r)}</div>`;
+  h += `<p class="note" style="margin-top:14px">${r.data.count} segments</p><div class="scroll"><table><thead><tr><th>Segment</th><th>Status</th><th>Signals</th><th>Reach / day</th><th>Live campaigns</th></tr></thead><tbody>` +
+    r.data.data.map(s => `<tr data-id="${esc(s.id)}" class="${S.selected === s.id ? 'sel' : ''}"><td><b>${esc(s.name)}</b><br><span class="id">${esc(s.id)} · ${esc(s.owner)}</span></td>
+    <td>${tag('s-' + s.status, s.status)}${s.draft_version && s.live_version ? '<br><span class="id">draft v' + s.draft_version + '</span>' : ''}</td>
+    <td>${s.signals.map(x => tag('k-' + (sigOf(x)?.kind || ''), x)).join('')}</td><td>${esc(s.reach)}</td><td>${s.live_campaigns}</td></tr>`).join('') + '</tbody></table></div>';
+  if (S.selected) h += await detailCard(S.selected);
+  return h;
+}
+async function detailCard(id) {
+  const r = await api('GET', '/v1/segments/' + id);
+  if (r.status !== 200) return `<div class="card">${errBox(r)}</div>`;
+  const s = r.data;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(s.name)}</h3>
+   <span class="id">${esc(s.id)} · owner ${esc(s.owner)} (${esc(s.team)}) · ${s.live_version ? 'live v' + s.live_version : 'not live'}${s.draft_version ? ' · draft v' + s.draft_version : ''}</span></div>
+   <div class="row"><button class="btn" data-act="fork" data-id="${s.id}">Fork</button>${s.status !== 'retired' ? `<button class="btn" data-act="edit" data-id="${s.id}">Edit</button>` : ''}
+   ${s.draft_version ? `<button class="btn red" data-act="publish" data-id="${s.id}">Publish v${s.draft_version}</button>` : ''}
+   ${s.status !== 'retired' ? `<button class="btn" data-act="retire" data-id="${s.id}">Retire</button>` : ''}</div></div>
+   <p>${esc(s.description)}</p>
+   <div class="grid2"><div><div class="note">${s.rules ? 'Live rules' : 'Draft rules'}</div><ul class="lines">${ruleText(s.rules || s.draft_rules)}</ul></div>
+   ${s.rules && s.draft_rules ? `<div><div class="note">Draft v${s.draft_version} (not live yet)</div><ul class="lines">${ruleText(s.draft_rules)}</ul></div>` : ''}
+   <div><div class="note">Reach and consent</div><p style="margin:4px 0">${esc(s.reach)} users a day<br>Consent: ${esc(s.consent_required)}${s.modelled ? '<br>Uses a modelled signal' : ''}</p></div></div>
+   <div class="note">Versions: ${s.versions.map(v => `v${v.version} by ${esc(v.created_by)}`).join(' · ')}</div>
+   ${S.msg ? `<div style="margin-top:12px">${S.msg}</div>` : ''}</div>`;
+}
+
+/* ---------- Create and check ---------- */
+const PRESETS = {
+  pass: { name: 'Travel planners, UAE', description: 'Travel pages read in the UAE.', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: ['travel'] }, { signal: 'geo_country', op: 'in', values: ['AE'] }] },
+  dup: { name: 'Auto in-market, India and UAE', description: 'In-market auto users in India and the UAE.', mode: 'all', conds: [{ signal: 'in_market_auto', op: 'in', values: ['true'] }, { signal: 'geo_country', op: 'in', values: ['IN', 'AE'] }] },
+  sensitive: { name: 'Diabetes shoppers', description: 'Users with an inferred health condition.', mode: 'all', conds: [{ signal: 'health_condition', op: 'in', values: ['diabetes'] }] },
+  proxy: { name: 'Health readers planning travel', description: 'Health pages joined with a user-level signal.', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: ['medical_health'] }, { signal: 'in_market_travel', op: 'in', values: ['true'] }] },
+  small: { name: 'German tablet night-time car buyers', description: 'Very narrow.', mode: 'all', conds: [{ signal: 'in_market_auto', op: 'in', values: ['true'] }, { signal: 'geo_country', op: 'in', values: ['DE'] }, { signal: 'device_type', op: 'in', values: ['tablet'] }, { signal: 'daypart', op: 'in', values: ['night'] }] },
+  purpose: { name: 'Daily visitors', description: 'Uses an analytics-only signal.', mode: 'all', conds: [{ signal: 'visit_frequency', op: 'in', values: ['daily'] }] }
+};
+const rulesBody = d => ({ [d.mode]: d.conds.map(c => ({ signal: c.signal, [c.op]: c.values })) });
+async function vCreate() {
+  if (!(await loadSignals())) return `<h2>Create and check</h2>${errBox(S.calls[0])}`;
+  const d = S.draft || (S.draft = blank());
+  let h = `<h2>${d.id ? 'Edit ' + esc(d.id) : 'Create and check a segment'}</h2>
+  <p class="lede">Combine approved signals. Dry-run checks the rule without saving it; publish runs the same checks again. Every result comes with a reason.</p>
+  <div class="row" style="margin-bottom:14px"><span class="note">Presets:</span>${[['pass', 'Passes'], ['dup', 'Near-duplicate'], ['sensitive', 'Sensitive signal'], ['proxy', 'Health proxy'], ['small', 'Too small'], ['purpose', 'Analytics-only signal'], ['clear', 'Clear']].map(([k, l]) => `<button class="chip" data-act="preset" data-p="${k}">${l}</button>`).join('')}</div>
+  <div class="grid2"><label class="field"><span>Name</span><input type="text" id="bName" value="${esc(d.name)}"></label>
+  <label class="field"><span>Description</span><input type="text" id="bDesc" value="${esc(d.description)}"></label></div>
+  <h3>Rules</h3><div class="row"><span class="note">Match</span><button class="chip" aria-pressed="${d.mode === 'all'}" data-act="mode" data-m="all">all (AND)</button><button class="chip" aria-pressed="${d.mode === 'any'}" data-act="mode" data-m="any">any (OR)</button></div>
+  ${d.conds.map((c, i) => { const s = sigOf(c.signal); return `<div class="cond">
+    <div><select data-k="signal" data-i="${i}" aria-label="Signal" style="width:100%">${S.signals.map(x => `<option value="${x.id}" ${x.id === c.signal ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+    <div class="note" style="margin-top:4px">${esc(s.kind)} · ${esc(s.source)}${s.sensitive ? ' · <b style="color:var(--red)">sensitive</b>' : ''}${s.allowed_use !== 'ads' ? ' · <b style="color:var(--red)">analytics only</b>' : ''}</div></div>
+    <select data-k="op" data-i="${i}" aria-label="Operator"><option value="in" ${c.op === 'in' ? 'selected' : ''}>is any of</option><option value="not_in" ${c.op === 'not_in' ? 'selected' : ''}>is none of</option></select>
+    <div class="chips">${s.values.map(v => `<button class="chip" aria-pressed="${c.values.includes(v)}" data-act="tog" data-i="${i}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+    <button class="x" data-act="rm" data-i="${i}" aria-label="Remove condition">×</button></div>`; }).join('')}
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="add">Add condition</button></div>
+  <div class="row" style="margin-top:18px"><button class="btn pri" data-act="dry">Dry-run</button><button class="btn" data-act="save">${d.id ? 'Save as new draft version' : 'Save draft'}</button>
+   ${d.savedId ? `<button class="btn red" data-act="publish" data-id="${d.savedId}">Publish ${esc(d.savedId)}</button>` : ''}</div>
+  ${S.token === 'demo-admin' ? `<label class="field" style="margin-top:12px"><span>Admin override reason (only for soft checks: size, duplicate)</span><input type="text" id="bOverride" value="${esc(d.override || '')}"></label>` : ''}
+  ${S.msg ? `<div style="margin-top:14px">${S.msg}</div>` : ''}`;
+  const r = S.dry;
+  if (r) {
+    if (r.status !== 200) h += `<div style="margin-top:16px">${errBox(r)}</div>`;
+    else { const b = r.data;
+      h += `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="note">Estimated reach (a range, never an exact count)</div><div class="big">${esc(b.reach)}</div><div class="note">users a day · consent: ${esc(b.consent_required)}${b.modelled ? ' · modelled' : ''}</div></div>
+      <div class="big st-${b.status}" style="font-size:28px">${esc(b.status)}</div></div><h3>Checks</h3>
+      ${b.checks.map(c => `<div class="check"><span class="sev ${c.result}">${esc(c.result)}</span><span><b>${esc(c.rule)}</b>${c.detail ? ' · ' + esc(c.detail) : ''}${c.suggestion ? `<br><span class="note">${esc(c.suggestion)}</span>` : ''}${c.similar_to ? ` <button class="chip" data-act="fork" data-id="${esc(c.similar_to)}">Fork ${esc(c.similar_to)}</button>` : ''}</span></div>`).join('')}</div>`; }
+  }
+  return h;
+}
+
+/* ---------- Ad server sync ---------- */
+function vSync() {
+  const rows = Object.values(S.cache).sort((a, b) => a.id.localeCompare(b.id));
+  let h = `<h2>Ad server sync</h2><p class="lede">This is the ad server's side. It pulls changes with a cursor on its own schedule, keeps its own copy of the rules and serves from that copy, so a failed pull never stops delivery. Calls here always use the ad server's token.</p>
+  <div class="row"><button class="btn pri" data-act="pull">Pull changes (GET /v1/sync?since=${esc(S.cursor)})</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Try the feed with my role</button></div>`;
+  const r = S.syncRes;
+  if (r && r.status !== 200) h += `<div style="margin-top:14px">${errBox(r)}</div>`;
+  else if (r) h += `<div class="ok" style="margin-top:14px">${r.data.changes.length} change${r.data.changes.length === 1 ? '' : 's'} received. Next cursor <code>${esc(r.data.next_cursor)}</code>.${r.data.changes.length ? '' : ' Nothing new: publish or retire a segment, then pull again.'}</div>
+    ${r.data.changes.map(c => `<div class="feed"><b>${esc(c.op)}</b> ${esc(c.id)}${c.version ? ' v' + c.version : ''} <span class="id">${esc(c.cursor)} · ${esc(c.at)}</span>${c.rules ? `<ul class="lines">${ruleText(c.rules)}</ul>` : ''}</div>`).join('')}`;
+  h += `<h3>Ad server's local copy (${rows.length} live segments)</h3>${rows.length ? `<table><thead><tr><th>Segment</th><th>Version</th><th>Rules</th></tr></thead><tbody>${rows.map(s => `<tr><td class="id">${esc(s.id)}</td><td>v${s.version}</td><td><ul class="lines">${ruleText(s.rules)}</ul></td></tr>`).join('')}</tbody></table>` : '<p class="note">Empty. Pull to load it.</p>'}`;
+  return h;
+}
+async function pull(fromScratch, asMe) {
+  if (fromScratch) { S.cache = {}; S.cursor = 'c_0'; }
+  const r = await api('GET', '/v1/sync?since=' + S.cursor, null, asMe ? null : 'demo-adserver');
+  S.syncRes = r;
+  if (r.status === 200) { for (const c of r.data.changes) { if (c.op === 'retire') delete S.cache[c.id]; else S.cache[c.id] = c; } S.cursor = r.data.next_cursor; }
+}
+
+/* ---------- Audit ---------- */
+async function vAudit() {
+  const r = await api('GET', '/v1/audit');
+  let h = `<h2>Audit log</h2><p class="lede">Append-only record of every change: who, when, which version. Admin only.</p>`;
+  if (r.status !== 200) return h + errBox(r);
+  return h + `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="reset">Reset demo data</button></div><div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Segment</th><th>Detail</th></tr></thead><tbody>${r.data.data.map(a => `<tr><td class="id">${esc(a.at.slice(0, 19).replace('T', ' '))}</td><td>${esc(a.actor)}<br><span class="id">${esc(a.role)}</span></td><td><b>${esc(a.action)}</b></td><td class="id">${esc(a.segment_id)}${a.version ? ' v' + a.version : ''}</td><td>${esc(a.detail)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- Docs ---------- */
+const EPS = [
+  ['Find', [['GET', '/v1/segments?q=&signal=&owner=&status=', 'Search the catalog', 'viewer, creator, publisher, admin'],
+    ['GET', '/v1/segments/{id}', 'Definition, owner, reach range, consent, versions', 'viewer, creator, publisher, admin'],
+    ['GET', '/v1/signals', 'The approved building blocks (read-only)', 'viewer, creator, publisher, admin']]],
+  ['Create and check', [['POST', '/v1/segments:dry-run', 'Check a rule without saving', 'creator, publisher, admin'],
+    ['POST', '/v1/segments', 'Create a draft', 'creator, publisher, admin'],
+    ['POST', '/v1/segments/{id}:fork', 'Copy a segment as a new draft', 'creator, publisher, admin'],
+    ['PATCH', '/v1/segments/{id}', 'Edit; new rules become a new draft version', 'owner, admin'],
+    ['POST', '/v1/segments/{id}:publish', 'Re-run checks and go live', 'owner; publisher for modelled; admin'],
+    ['POST', '/v1/segments/{id}:retire', 'Retire; 409 while live campaigns use it', 'owner, admin']]],
+  ['Integrate', [['GET', '/v1/sync?since={cursor}', 'Changes since the last pull', 'ad_server only'],
+    ['GET', '/v1/segments/{id}/audit', 'Change history', 'admin']]]
+];
+function vDocs() {
+  const o = location.origin;
+  const ex1 = `curl -s ${o}/v1/segments?q=auto \\\n  -H "Authorization: Bearer demo-ops"`;
+  const ex2 = `curl -s -X POST ${o}/v1/segments:dry-run \\\n  -H "Authorization: Bearer demo-ops" -H "Content-Type: application/json" \\\n  -d '{"rules":{"all":[{"signal":"page_category","in":["autos"]},{"signal":"geo_country","eq":"IN"}]}}'`;
+  const ex3 = `curl -s "${o}/v1/sync?since=c_0" \\\n  -H "Authorization: Bearer demo-adserver"`;
+  return `<h2>API reference</h2><p class="lede">REST and JSON, versioned under /v1. Endpoints are grouped by the job they serve. This server is live: the curl commands below work from any terminal.</p>
+  ${EPS.map(([g, list]) => `<h3>${g}</h3>${list.map(e => `<div class="ep"><span class="m ${e[0]}">${e[0]}</span><div><code>${esc(e[1])}</code><p>${esc(e[2])} · <i>${esc(e[3])}</i></p></div></div>`).join('')}`).join('')}
+  <h3>Demo tokens</h3><p>Send <code>Authorization: Bearer &lt;token&gt;</code>. In production these are company SSO for people and short-lived service tokens for services. Tokens: ${ROLES.map(r => `<code>${r[0]}</code>`).join(', ')}.</p>
+  <h3>Errors</h3><p>One shape everywhere: <code>{"error": {"code", "message", "detail"}}</code>. Denials return 403 with <code>required_role</code>.</p>
+  ${[ex1, ex2, ex3].map((x, i) => `<div class="codebox"><button class="copy" data-act="copy" data-i="${i}">Copy</button><pre>${esc(x)}</pre></div>`).join('')}`;
+}
+
+/* ---------- render, routing, events ---------- */
+const VIEWS = { find: vFind, create: vCreate, sync: vSync, audit: vAudit, docs: vDocs };
+const route = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'find';
+let seq = 0;
+async function render() {
+  const v = route(), my = ++seq;
+  document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
+  $('who').innerHTML = ROLES.map(([t, l]) => `<option value="${t}" ${t === S.token ? 'selected' : ''}>${l}</option>`).join('');
+  $('whoNote').textContent = NOTES[S.token];
+  const html = await VIEWS[v]();
+  if (my === seq) $('view').innerHTML = html;
+  S.msg = '';
+}
+const result = (r, okText) => r.status < 300 ? `<div class="ok">${okText}</div>` : errBox(r) + (r.data?.error?.checks ? `<ul class="lines">${r.data.error.checks.filter(c => c.result === 'block' || c.result === 'warn').map(c => `<li style="color:var(--red)">${esc(c.rule)}: ${esc(c.detail)}</li>`).join('')}</ul>` : '');
+
+document.addEventListener('click', async e => {
+  const row = e.target.closest('tr[data-id]');
+  if (row && !e.target.closest('button')) { S.selected = row.dataset.id; return render(); }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, d = S.draft, i = +b.dataset.i;
+  if (a === 'call') { S.active = S.calls.find(c => c.n === +b.dataset.n); renderInsp(); return; }
+  if (a === 'search') { S.find = { q: $('fq').value, signal: $('fsig').value, status: $('fst').value }; S.selected = null; return render(); }
+  if (a === 'fork') { const r = await api('POST', `/v1/segments/${b.dataset.id}:fork`, {}); if (r.status === 201) { S.selected = r.data.segment.id; S.find = { q: '', signal: '', status: '' }; } S.msg = result(r, `Forked into <b>${esc(r.data?.segment?.id)}</b>, a draft you own. Edit it, then publish.`); location.hash === '#find' ? render() : (location.hash = 'find'); return; }
+  if (a === 'edit') { const r = await api('GET', '/v1/segments/' + b.dataset.id); if (r.status !== 200) return; const s = r.data, rules = s.draft_rules || s.rules, mode = rules.all ? 'all' : 'any';
+    S.draft = { id: s.id, name: s.name, description: s.description, mode, conds: rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'in' : 'not_in'; return { signal: c.signal, op, values: 'eq' in c ? [String(c.eq)] : c[op === 'in' ? 'in' : 'not_in'] }; }) }; S.dry = null; location.hash = 'create'; return; }
+  if (a === 'publish') { const body = {}; const ov = $('bOverride')?.value; if (ov) body.override_reason = ov;
+    const r = await api('POST', `/v1/segments/${b.dataset.id}:publish`, body);
+    S.msg = result(r, `<b>${esc(b.dataset.id)} v${esc(r.data?.segment?.live_version)} is live.</b> The ad server picks it up on its next pull. Open <a href="#sync">Ad server sync</a> to see it arrive.`);
+    if (r.status === 200 && S.draft) S.draft.savedId = null; return render(); }
+  if (a === 'retire') { const r = await api('POST', `/v1/segments/${b.dataset.id}:retire`, {}); S.msg = result(r, `Retired ${esc(b.dataset.id)}. The ad server drops it on its next pull.`); return render(); }
+  if (a === 'preset') { S.draft = b.dataset.p === 'clear' ? blank() : JSON.parse(JSON.stringify(PRESETS[b.dataset.p])); S.dry = null; return render(); }
+  if (a === 'mode') { d.mode = b.dataset.m; return render(); }
+  if (a === 'tog') { const c = d.conds[i], v = b.dataset.v; c.values = c.values.includes(v) ? c.values.filter(x => x !== v) : [...c.values, v]; return render(); }
+  if (a === 'add') { d.conds.push({ signal: 'geo_country', op: 'in', values: [] }); return render(); }
+  if (a === 'rm') { d.conds.splice(i, 1); return render(); }
+  if (a === 'dry') { S.dry = await api('POST', '/v1/segments:dry-run', { rules: rulesBody(d), ...(d.id ? { segment_id: d.id } : {}) }); return render(); }
+  if (a === 'save') {
+    const r = d.id ? await api('PATCH', '/v1/segments/' + d.id, { name: d.name, description: d.description, rules: rulesBody(d) })
+                   : await api('POST', '/v1/segments', { name: d.name, description: d.description, rules: rulesBody(d) });
+    if (r.status < 300) { d.savedId = r.data.segment.id; S.selected = d.savedId; }
+    S.msg = result(r, d.id ? `Saved draft v${esc(r.data?.segment?.draft_version)} of ${esc(d.id)}.${r.data?.segment?.live_version ? ` v${r.data.segment.live_version} stays live until you publish.` : ''}` : `Draft <b>${esc(r.data?.segment?.id)}</b> saved. Nothing is live until you publish, and publish re-runs every check.`);
+    return render(); }
+  if (a === 'pull' || a === 'pullfresh' || a === 'pullme') { await pull(a === 'pullfresh', a === 'pullme'); return render(); }
+  if (a === 'reset') { const r = await api('POST', '/v1/demo:reset', {}); S.cache = {}; S.cursor = 'c_0'; S.syncRes = null; S.selected = null; S.msg = ''; if (r.status === 200) render(); return; }
+  if (a === 'copy') { const pre = b.nextElementSibling.textContent; navigator.clipboard?.writeText(pre).then(() => b.textContent = 'Copied', () => b.textContent = 'Copy failed'); }
+});
+document.addEventListener('input', e => { const d = S.draft; if (!d) return;
+  if (e.target.id === 'bName') d.name = e.target.value; else if (e.target.id === 'bDesc') d.description = e.target.value; else if (e.target.id === 'bOverride') d.override = e.target.value; });
+document.addEventListener('change', e => { const t = e.target, d = S.draft;
+  if (t.id === 'who') { S.token = t.value; try { localStorage.setItem('tok', t.value); } catch {} S.dry = null; S.msg = ''; return render(); }
+  if (t.dataset.k === 'signal') { d.conds[+t.dataset.i] = { signal: t.value, op: 'in', values: [] }; render(); }
+  else if (t.dataset.k === 'op') { d.conds[+t.dataset.i].op = t.value; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fq') document.querySelector('[data-act=search]')?.click(); });
+addEventListener('hashchange', render);
+render();
+}
+</script>
+</body>
+</html>
