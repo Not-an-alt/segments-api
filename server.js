@@ -154,14 +154,14 @@ function runChecks(n, excludeId) {
     if (!best || sim > best.sim) best = { id: s.id, name: s.name, sim };
   }
   if (best && best.sim >= 0.6) checks.push({ rule: 'near_duplicate', result: 'warn', overridable: true,
-    detail: `${Math.round(best.sim * 100)}% overlap with '${best.name}' (${best.id}).`, suggestion: `Fork '${best.name}' instead.`, similar_to: best.id });
+    detail: `${Math.round(best.sim * 100)}% overlap with '${best.name}' (${best.id}).`, suggestion: `Copy '${best.name}' and adjust it instead.`, similar_to: best.id });
   else checks.push({ rule: 'near_duplicate', result: 'pass' });
 
   // 5. consent: a segment inherits the strictest tag of its signals
   const consent = sigs.map(s => s.consent).sort((a, b) => CONSENT_ORDER.indexOf(b) - CONSENT_ORDER.indexOf(a))[0];
   checks.push({ rule: 'consent', result: 'info', detail: consent === 'none'
     ? 'No user consent needed: contextual and request signals only.'
-    : `Matches only users who gave "${consent}" consent. Enforced by the data platform.` });
+    : `Only reaches people who gave ${consent.replace('_', '-')} consent. The data platform enforces this.` });
 
   const status = checks.some(c => c.result === 'block') ? 'blocked' : checks.some(c => c.result === 'warn') ? 'warn' : 'pass';
   return { status, rule_text: describe(n), reach: r.range, consent_required: consent, modelled: isModelled(n), checks };
