@@ -36,6 +36,21 @@ test('find: search by text and signal', async () => {
   assert.deepEqual(s.data.data.map(x => x.id), ['seg_2041']);
 });
 
+test('people see labels, systems see keys', async () => {
+  const sig = await call('GET', '/v1/signals', 'demo-viewer');
+  const geo = sig.data.data.find(s => s.id === 'geo_country');
+  assert.equal(geo.value_labels.IN, 'India');
+  const seg = await call('GET', '/v1/segments/seg_2042', 'demo-viewer');
+  assert.equal(seg.data.rule_text, 'Page topic is Autos, and Brand safety is Safe');
+  assert.deepEqual(seg.data.rules, { all: [{ signal: 'page_category', in: ['autos'] }, { signal: 'brand_safety', in: ['safe'] }] });
+  const found = await call('GET', '/v1/segments?q=india', 'demo-viewer');
+  assert.ok(found.data.data.some(s => s.id === 'seg_2063'));
+  const ren = await call('PATCH', '/v1/segments/seg_2042', 'demo-ops', { name: 'Car readers, brand-safe' });
+  assert.equal(ren.status, 200);
+  const after = await call('GET', '/v1/segments/seg_2042', 'demo-viewer');
+  assert.equal(after.data.name, 'Car readers, brand-safe'); assert.equal(after.data.id, 'seg_2042');
+});
+
 test('dry-run: sensitive, proxy, purpose and size checks block; duplicates warn', async () => {
   const d = b => call('POST', '/v1/segments:dry-run', 'demo-ops', { rules: b });
   assert.equal((await d(rules({ signal: 'health_condition', in: ['diabetes'] }))).data.status, 'blocked');

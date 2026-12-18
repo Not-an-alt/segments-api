@@ -155,6 +155,11 @@ const sigOf = id => (S.signals || []).find(s => s.id === id);
 const ruleText = rules => { if (!rules) return ''; const mode = rules.all ? 'all' : 'any';
   return rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'eq' : 'not_in'; const v = op === 'eq' ? [c.eq] : c[op];
     return `<li>${esc(c.signal)} ${op === 'not_in' ? 'NOT IN' : 'IN'} [${v.map(esc).join(', ')}]</li>`; }).join(`<li class="note">${mode === 'all' ? 'AND' : 'OR'}</li>`); };
+const CHECK_NAMES = { sensitive_signals: 'Sensitive data', purpose: 'Allowed use', min_size: 'Big enough', near_duplicate: 'Not a duplicate', consent: 'Consent needed' };
+const vLabel = (sig, v) => sigOf(sig)?.value_labels?.[v] ?? v;
+const ruleHuman = rules => { if (!rules) return ''; const mode = rules.all ? 'all' : 'any';
+  return rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'eq' : 'not_in'; const v = op === 'eq' ? [c.eq] : c[op];
+    return `<li><b>${esc(sigOf(c.signal)?.label || c.signal)}</b> ${op === 'not_in' ? 'is not' : 'is'} ${v.map(x => esc(vLabel(c.signal, String(x)))).join(' or ')}</li>`; }).join(`<li class="note">${mode === 'all' ? 'and' : 'or'}</li>`); };
 
 async function loadSignals() {
   if (S.signals) return true;
@@ -175,9 +180,9 @@ async function vFind() {
   <div class="row" style="margin-top:10px"><button class="btn pri" data-act="search">Search</button></div>`;
   if (r.status !== 200) return h + `<div style="margin-top:16px">${errBox(r)}</div>`;
   h += `<p class="note" style="margin-top:14px">${r.data.count} segments</p><div class="scroll"><table><thead><tr><th>Segment</th><th>Status</th><th>Signals</th><th>Reach / day</th><th>Live campaigns</th></tr></thead><tbody>` +
-    r.data.data.map(s => `<tr data-id="${esc(s.id)}" class="${S.selected === s.id ? 'sel' : ''}"><td><b>${esc(s.name)}</b><br><span class="id">${esc(s.id)} · ${esc(s.owner)}</span></td>
+    r.data.data.map(s => `<tr data-id="${esc(s.id)}" class="${S.selected === s.id ? 'sel' : ''}"><td><b>${esc(s.name)}</b><br><span class="note">${esc(s.rule_text || '')}</span><br><span class="id">${esc(s.id)} · ${esc(s.owner)}</span></td>
     <td>${tag('s-' + s.status, s.status)}${s.draft_version && s.live_version ? '<br><span class="id">draft v' + s.draft_version + '</span>' : ''}</td>
-    <td>${s.signals.map(x => tag('k-' + (sigOf(x)?.kind || ''), x)).join('')}</td><td>${esc(s.reach)}</td><td>${s.live_campaigns}</td></tr>`).join('') + '</tbody></table></div>';
+    <td>${s.signals.map(x => tag('k-' + (sigOf(x)?.kind || ''), sigOf(x)?.label || x)).join('')}</td><td>${esc(s.reach)}</td><td>${s.live_campaigns}</td></tr>`).join('') + '</tbody></table></div>';
   if (S.selected) h += await detailCard(S.selected);
   return h;
 }
@@ -191,9 +196,10 @@ async function detailCard(id) {
    ${s.draft_version ? `<button class="btn red" data-act="publish" data-id="${s.id}">Publish v${s.draft_version}</button>` : ''}
    ${s.status !== 'retired' ? `<button class="btn" data-act="retire" data-id="${s.id}">Retire</button>` : ''}</div></div>
    <p>${esc(s.description)}</p>
-   <div class="grid2"><div><div class="note">${s.rules ? 'Live rules' : 'Draft rules'}</div><ul class="lines">${ruleText(s.rules || s.draft_rules)}</ul></div>
-   ${s.rules && s.draft_rules ? `<div><div class="note">Draft v${s.draft_version} (not live yet)</div><ul class="lines">${ruleText(s.draft_rules)}</ul></div>` : ''}
+   <div class="grid2"><div><div class="note">${s.rules ? 'Live rules' : 'Draft rules'}</div><ul class="lines">${ruleHuman(s.rules || s.draft_rules)}</ul></div>
+   ${s.rules && s.draft_rules ? `<div><div class="note">Draft v${s.draft_version} (not live yet)</div><ul class="lines">${ruleHuman(s.draft_rules)}</ul></div>` : ''}
    <div><div class="note">Reach and consent</div><p style="margin:4px 0">${esc(s.reach)} users a day<br>Consent: ${esc(s.consent_required)}${s.modelled ? '<br>Uses a modelled signal' : ''}</p></div></div>
+   <p class="note">People see the name and labels. The API and the ad server use the key <span class="id">${esc(s.id)}</span> and the signal keys, which never change when the name does.</p>
    <div class="note">Versions: ${s.versions.map(v => `v${v.version} by ${esc(v.created_by)}`).join(' · ')}</div>
    ${S.msg ? `<div style="margin-top:12px">${S.msg}</div>` : ''}</div>`;
 }
@@ -201,7 +207,7 @@ async function detailCard(id) {
 /* ---------- Create and check ---------- */
 const PRESETS = {
   pass: { name: 'Travel planners, UAE', description: 'Travel pages read in the UAE.', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: ['travel'] }, { signal: 'geo_country', op: 'in', values: ['AE'] }] },
-  dup: { name: 'Auto in-market, India and UAE', description: 'In-market auto users in India and the UAE.', mode: 'all', conds: [{ signal: 'in_market_auto', op: 'in', values: ['true'] }, { signal: 'geo_country', op: 'in', values: ['IN', 'AE'] }] },
+  dup: { name: 'Car shoppers, India and UAE', description: 'Likely car buyers in India and the UAE.', mode: 'all', conds: [{ signal: 'in_market_auto', op: 'in', values: ['true'] }, { signal: 'geo_country', op: 'in', values: ['IN', 'AE'] }] },
   sensitive: { name: 'Diabetes shoppers', description: 'Users with an inferred health condition.', mode: 'all', conds: [{ signal: 'health_condition', op: 'in', values: ['diabetes'] }] },
   proxy: { name: 'Health readers planning travel', description: 'Health pages joined with a user-level signal.', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: ['medical_health'] }, { signal: 'in_market_travel', op: 'in', values: ['true'] }] },
   small: { name: 'German tablet night-time car buyers', description: 'Very narrow.', mode: 'all', conds: [{ signal: 'in_market_auto', op: 'in', values: ['true'] }, { signal: 'geo_country', op: 'in', values: ['DE'] }, { signal: 'device_type', op: 'in', values: ['tablet'] }, { signal: 'daypart', op: 'in', values: ['night'] }] },
@@ -216,12 +222,13 @@ async function vCreate() {
   <div class="row" style="margin-bottom:14px"><span class="note">Presets:</span>${[['pass', 'Passes'], ['dup', 'Near-duplicate'], ['sensitive', 'Sensitive signal'], ['proxy', 'Health proxy'], ['small', 'Too small'], ['purpose', 'Analytics-only signal'], ['clear', 'Clear']].map(([k, l]) => `<button class="chip" data-act="preset" data-p="${k}">${l}</button>`).join('')}</div>
   <div class="grid2"><label class="field"><span>Name</span><input type="text" id="bName" value="${esc(d.name)}"></label>
   <label class="field"><span>Description</span><input type="text" id="bDesc" value="${esc(d.description)}"></label></div>
+  <p class="note" style="margin:6px 0 0">The name is what people see. When you save, the segment also gets a key (like seg_2041) that the API and the ad server use. The key never changes, even if the name does.</p>
   <h3>Rules</h3><div class="row"><span class="note">Match</span><button class="chip" aria-pressed="${d.mode === 'all'}" data-act="mode" data-m="all">all (AND)</button><button class="chip" aria-pressed="${d.mode === 'any'}" data-act="mode" data-m="any">any (OR)</button></div>
   ${d.conds.map((c, i) => { const s = sigOf(c.signal); return `<div class="cond">
     <div><select data-k="signal" data-i="${i}" aria-label="Signal" style="width:100%">${S.signals.map(x => `<option value="${x.id}" ${x.id === c.signal ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
     <div class="note" style="margin-top:4px">${esc(s.kind)} · ${esc(s.source)}${s.sensitive ? ' · <b style="color:var(--red)">sensitive</b>' : ''}${s.allowed_use !== 'ads' ? ' · <b style="color:var(--red)">analytics only</b>' : ''}</div></div>
     <select data-k="op" data-i="${i}" aria-label="Operator"><option value="in" ${c.op === 'in' ? 'selected' : ''}>is any of</option><option value="not_in" ${c.op === 'not_in' ? 'selected' : ''}>is none of</option></select>
-    <div class="chips">${s.values.map(v => `<button class="chip" aria-pressed="${c.values.includes(v)}" data-act="tog" data-i="${i}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+    <div class="chips">${s.values.map(v => `<button class="chip" aria-pressed="${c.values.includes(v)}" data-act="tog" data-i="${i}" data-v="${esc(v)}">${esc(s.value_labels?.[v] ?? v)}</button>`).join('')}</div>
     <button class="x" data-act="rm" data-i="${i}" aria-label="Remove condition">×</button></div>`; }).join('')}
   <div class="row" style="margin-top:10px"><button class="btn" data-act="add">Add condition</button></div>
   <div class="row" style="margin-top:18px"><button class="btn pri" data-act="dry">Dry-run</button><button class="btn" data-act="save">${d.id ? 'Save as new draft version' : 'Save draft'}</button>
@@ -233,8 +240,8 @@ async function vCreate() {
     if (r.status !== 200) h += `<div style="margin-top:16px">${errBox(r)}</div>`;
     else { const b = r.data;
       h += `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="note">Estimated reach (a range, never an exact count)</div><div class="big">${esc(b.reach)}</div><div class="note">users a day · consent: ${esc(b.consent_required)}${b.modelled ? ' · modelled' : ''}</div></div>
-      <div class="big st-${b.status}" style="font-size:28px">${esc(b.status)}</div></div><h3>Checks</h3>
-      ${b.checks.map(c => `<div class="check"><span class="sev ${c.result}">${esc(c.result)}</span><span><b>${esc(c.rule)}</b>${c.detail ? ' · ' + esc(c.detail) : ''}${c.suggestion ? `<br><span class="note">${esc(c.suggestion)}</span>` : ''}${c.similar_to ? ` <button class="chip" data-act="fork" data-id="${esc(c.similar_to)}">Fork ${esc(c.similar_to)}</button>` : ''}</span></div>`).join('')}</div>`; }
+      <div class="big st-${b.status}" style="font-size:28px">${esc(b.status)}</div></div><p class="note" style="margin:10px 0 0">Reads as: ${esc(b.rule_text || '')}</p><h3>Checks</h3>
+      ${b.checks.map(c => `<div class="check"><span class="sev ${c.result}">${esc(c.result)}</span><span><b>${esc(CHECK_NAMES[c.rule] || c.rule)}</b> <span class="id">${esc(c.rule)}</span>${c.detail ? ' · ' + esc(c.detail) : ''}${c.suggestion ? `<br><span class="note">${esc(c.suggestion)}</span>` : ''}${c.similar_to ? ` <button class="chip" data-act="fork" data-id="${esc(c.similar_to)}">Fork ${esc(c.similar_to)}</button>` : ''}</span></div>`).join('')}</div>`; }
   }
   return h;
 }
@@ -242,7 +249,7 @@ async function vCreate() {
 /* ---------- Ad server sync ---------- */
 function vSync() {
   const rows = Object.values(S.cache).sort((a, b) => a.id.localeCompare(b.id));
-  let h = `<h2>Ad server sync</h2><p class="lede">This is the ad server's side. It pulls changes with a cursor on its own schedule, keeps its own copy of the rules and serves from that copy, so a failed pull never stops delivery. Calls here always use the ad server's token.</p>
+  let h = `<h2>Ad server sync</h2><p class="lede">This is the ad server's side. It pulls changes with a cursor on its own schedule, keeps its own copy of the rules and serves from that copy, so a failed pull never stops delivery. Calls here always use the ad server's token. Machines work with keys, not names, so this view shows segment and signal keys.</p>
   <div class="row"><button class="btn pri" data-act="pull">Pull changes (GET /v1/sync?since=${esc(S.cursor)})</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Try the feed with my role</button></div>`;
   const r = S.syncRes;
   if (r && r.status !== 200) h += `<div style="margin-top:14px">${errBox(r)}</div>`;

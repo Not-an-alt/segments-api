@@ -114,6 +114,9 @@ function similarity(a, b) {
   return inter / new Set([...A, ...B]).size;
 }
 const isModelled = n => n.conds.some(c => SIG[c.signal].modelled);
+// Human-readable rule, for people. Systems use the keys in `rules`.
+const describe = n => n.conds.map(c => `${SIG[c.signal].label} ${c.op === 'not_in' ? 'is not' : 'is'} ${c.values.map(v => SIG[c.signal].value_labels[v]).join(' or ')}`)
+  .join(n.mode === 'all' ? ', and ' : ', or ');
 
 function runChecks(n, excludeId) {
   const checks = [];
@@ -124,16 +127,16 @@ function runChecks(n, excludeId) {
   const sens = sigs.filter(s => s.sensitive);
   const proxy = audience && n.conds.some(c => c.op === 'in' && (SIG[c.signal].sensitive_values || []).some(v => c.values.includes(v)));
   if (sens.length) checks.push({ rule: 'sensitive_signals', result: 'block', overridable: false,
-    detail: `${sens.map(s => s.id).join(', ')} is a special category under GDPR Art. 9 and India's DPDP Act. It cannot be used for targeting.` });
+    detail: `${sens.map(s => s.label).join(', ')} is a special category under GDPR Art. 9 and India's DPDP Act. It cannot be used for targeting.` });
   else if (proxy) checks.push({ rule: 'sensitive_signals', result: 'block', overridable: false,
-    detail: 'Joining user-level signals with medical_health pages builds a health profile of people.',
-    suggestion: 'Target medical_health pages contextually, without user-level signals.' });
+    detail: 'Joining signals about people with Medical health pages builds a health profile of people.',
+    suggestion: 'Target Medical health pages on their own, without signals about people.' });
   else checks.push({ rule: 'sensitive_signals', result: 'pass' });
 
   // 2. purpose limitation
   const wrongUse = sigs.filter(s => s.allowed_use !== 'ads');
   if (wrongUse.length) checks.push({ rule: 'purpose', result: 'block', overridable: false,
-    detail: `${wrongUse.map(s => s.id).join(', ')} was collected for analytics only and cannot be used for ads.` });
+    detail: `${wrongUse.map(s => s.label).join(', ')} was collected for analytics only and cannot be used for ads.` });
   else checks.push({ rule: 'purpose', result: 'pass' });
 
   // 3. minimum size
@@ -151,7 +154,7 @@ function runChecks(n, excludeId) {
     if (!best || sim > best.sim) best = { id: s.id, name: s.name, sim };
   }
   if (best && best.sim >= 0.6) checks.push({ rule: 'near_duplicate', result: 'warn', overridable: true,
-    detail: `${Math.round(best.sim * 100)}% signal overlap with ${best.id} '${best.name}'.`, suggestion: `Fork ${best.id} instead.`, similar_to: best.id });
+    detail: `${Math.round(best.sim * 100)}% overlap with '${best.name}' (${best.id}).`, suggestion: `Fork '${best.name}' instead.`, similar_to: best.id });
   else checks.push({ rule: 'near_duplicate', result: 'pass' });
 
   // 5. consent: a segment inherits the strictest tag of its signals
@@ -161,7 +164,7 @@ function runChecks(n, excludeId) {
     : `Matches only users who gave "${consent}" consent. Enforced by the data platform.` });
 
   const status = checks.some(c => c.result === 'block') ? 'blocked' : checks.some(c => c.result === 'warn') ? 'warn' : 'pass';
-  return { status, reach: r.range, consent_required: consent, modelled: isModelled(n), checks };
+  return { status, rule_text: describe(n), reach: r.range, consent_required: consent, modelled: isModelled(n), checks };
 }
 
 // ---------- helpers ----------
@@ -180,7 +183,7 @@ function summary(s) {
   const rules = rulesOf(s.id, s.live_version ?? s.draft_version);
   const n = normalise(rules);
   return { id: s.id, name: s.name, owner: s.owner, team: s.team, status: s.status, live_version: s.live_version,
-    draft_version: s.draft_version, signals: [...new Set(n.conds.map(c => c.signal))], reach: reach(n).range,
+    draft_version: s.draft_version, signals: [...new Set(n.conds.map(c => c.signal))], rule_text: describe(n), reach: reach(n).range,
     live_campaigns: s.live_campaigns, updated_at: s.updated_at };
 }
 function detail(s) {
@@ -188,7 +191,8 @@ function detail(s) {
   const live = rulesOf(s.id, s.live_version), draft = rulesOf(s.id, s.draft_version);
   const n = normalise(live || draft);
   const consent = [...new Set(n.conds.map(c => SIG[c.signal].consent))].sort((a, b) => CONSENT_ORDER.indexOf(b) - CONSENT_ORDER.indexOf(a))[0];
-  return { ...summary(s), description: s.description, rules: live, draft_rules: draft, consent_required: consent,
+  return { ...summary(s), description: s.description, rules: live, draft_rules: draft,
+    draft_rule_text: live && draft ? describe(normalise(draft)) : null, consent_required: consent,
     modelled: isModelled(n), versions, created_at: s.created_at };
 }
 const need = (who, perm) => {
@@ -210,13 +214,13 @@ const route = (method, re, fn) => routes.push({ method, re, fn });
 
 route('GET', /^\/v1\/signals$/, ({ who }) => { need(who, 'read');
   return { data: SIGNALS.map(s => ({ id: s.id, label: s.label, kind: s.kind, source: s.source, taxonomy: s.taxonomy,
-    values: Object.keys(s.values), consent: s.consent, allowed_use: s.allowed_use, sensitive: !!s.sensitive, modelled: !!s.modelled })) };
+    values: Object.keys(s.values), value_labels: s.value_labels, consent: s.consent, allowed_use: s.allowed_use, sensitive: !!s.sensitive, modelled: !!s.modelled })) };
 });
 
 route('GET', /^\/v1\/segments$/, ({ who, url }) => { need(who, 'read');
   const p = url.searchParams, term = (p.get('q') || '').toLowerCase();
   let rows = q('SELECT * FROM segments ORDER BY updated_at DESC').all().map(summary);
-  if (term) rows = rows.filter(s => (s.name + ' ' + s.id + ' ' + s.signals.join(' ')).toLowerCase().includes(term));
+  if (term) rows = rows.filter(s => (s.name + ' ' + s.id + ' ' + s.signals.join(' ') + ' ' + s.rule_text).toLowerCase().includes(term));
   if (p.get('signal')) rows = rows.filter(s => s.signals.includes(p.get('signal')));
   if (p.get('owner')) rows = rows.filter(s => s.owner === p.get('owner') || s.team === p.get('owner'));
   if (p.get('status')) rows = rows.filter(s => s.status === p.get('status'));
