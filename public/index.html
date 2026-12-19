@@ -44,7 +44,7 @@ h3{font-size:14px;margin:18px 0 8px;color:var(--mut);text-transform:uppercase;le
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
 /* controls */
-select,input[type=text]{background:#fff;border:1px solid #cdd2da;border-radius:6px;padding:7px 10px;min-height:38px;width:100%}
+select,input[type=text],input[type=password]{background:#fff;border:1px solid #cdd2da;border-radius:6px;padding:7px 10px;min-height:38px;width:100%}
 .field{display:grid;gap:4px}.field>span{font-size:13px;font-weight:600}
 .btn{min-height:38px;padding:7px 14px;border:1px solid #cdd2da;border-radius:6px;background:#fff;font-weight:600}
 .btn:hover{background:var(--soft)}
@@ -105,30 +105,35 @@ select,input[type=text]{background:#fff;border:1px solid #cdd2da;border-radius:6
 .hist{list-style:none;margin:4px 0 0;padding:0;max-height:420px;overflow:auto}
 .hist button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:6px 4px;font:12px ui-monospace,Menlo,monospace;color:var(--mut)}
 .hist button:hover{background:var(--soft)}
-.m{font:600 12px ui-monospace,Menlo,monospace}.m.POST,.m.PATCH{color:var(--pri)}.m.GET{color:var(--ok)}
+.m{font:600 12px ui-monospace,Menlo,monospace}.m.POST,.m.PATCH{color:var(--pri)}.m.DELETE{color:var(--bad)}.m.GET{color:var(--ok)}
 .ep{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line)}
 .ep p{margin:2px 0 0;font-size:13px;color:var(--mut)}
 .codebox{position:relative}.copy{position:absolute;top:10px;right:8px}
 .feed{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
 </style>
+
 </head>
 <body>
-<header class="bar"><div class="bar-in">
+<header class="bar" id="bar" hidden><div class="bar-in">
   <div class="brand">Segments <small>Internal · prototype</small></div>
   <nav id="nav">
     <a href="#find">Segments</a>
     <a href="#create">New segment</a>
-    <a href="#audit">Activity</a>
-    <a href="#sync" class="dev" data-dev>Ad server sync</a>
+    <a href="#campaigns">Campaigns</a>
+    <a href="#audit" data-admin>Activity</a>
+    <a href="#users" data-admin>Users</a>
+    <a href="#adserver" class="dev" data-dev>Ad server (simulated)</a>
     <a href="#docs" class="dev" data-dev>API reference</a>
   </nav>
   <span class="spacer"></span>
   <label class="toggle"><input type="checkbox" id="devToggle"> Developer view</label>
-  <label class="who" for="who">Signed in as <select id="who" style="width:auto"></select></label>
+  <span class="who"><span id="whoName"></span><button class="btn sm" data-act="logout">Sign out</button></span>
 </div></header>
 <main>
   <div id="view"><p class="note">Loading…</p></div>
-  <details class="devp" id="dev" open>
+  <details class="devp" id="dev" open hidden>
     <summary>API calls</summary>
     <div class="in">
       <div><div id="insp"><p class="note">No calls yet.</p></div></div>
@@ -138,40 +143,41 @@ select,input[type=text]{background:#fff;border:1px solid #cdd2da;border-radius:6
 </main>
 <script>
 {
-const ROLES = [
-  ['demo-ops', 'Priya, Ops / AM'],
-  ['demo-datasci', 'Arjun, Data science'],
-  ['demo-admin', 'Meera, Platform admin'],
-  ['demo-viewer', 'Reporting service (read only)'],
-  ['demo-adserver', 'Ad server (service)']
-];
-const NOTES = {
-  'demo-ops': 'Creator: create, edit and publish own segments. Modelled segments require a publisher.',
-  'demo-datasci': 'Publisher: creator permissions, plus publishing modelled segments.',
-  'demo-admin': 'Admin: retire any segment, view activity, override size check.',
-  'demo-viewer': 'Viewer: read only.',
-  'demo-adserver': 'Service account: sync feed only.'
-};
-const CONSENT = { none: 'None needed', personalised_ads: 'Personalised-ads consent', explicit: 'Explicit consent', analytics: 'Analytics consent' };
+const DEMO = [['priya', 'Priya', 'creator', 'ops-india'], ['rahul', 'Rahul', 'creator', 'ops-india'], ['dana', 'Dana', 'creator', 'ops-na'], ['arjun', 'Arjun', 'publisher', 'data-science'], ['meera', 'Meera', 'admin', 'platform']];
+const DEMO_PASSWORD = 'segments-demo';
+const AD_KEY = 'demo-adserver';
+const CONSENT = { none: 'None', analytics: 'Analytics', personalised_ads: 'Personalised ads', explicit: 'Explicit' };
 const CHECK_NAMES = { sensitive_signals: 'Sensitive signal', purpose: 'Purpose limit', min_size: 'Minimum size', near_duplicate: 'Duplicate', consent: 'Consent' };
 const RESULT = { pass: 'Passed', warn: 'Warning', block: 'Blocked', info: 'Info' };
-const S = { token: localStorage.getItem('tok') || 'demo-ops', dev: localStorage.getItem('dev') === '1', signals: null, calls: [], active: null, selected: null,
-  draft: null, dry: null, msg: '', cache: {}, cursor: 'c_0', syncRes: null };
+const ACTIONS = { 'segment.created': 'Segment created', 'segment.forked': 'Segment copied', 'segment.edited': 'Segment edited', 'segment.publish': 'Published', 'segment.publish_with_override': 'Published with override',
+  'segment.rolled_back': 'Rolled back', 'segment.rolled_back_with_override': 'Rolled back with override', 'segment.retired': 'Retired', 'segment.draft_discarded': 'Draft discarded', 'segment.migrated': 'Imported',
+  'campaign.created': 'Campaign created', 'campaign.updated': 'Campaign updated', 'user.created': 'User created', 'user.updated': 'User updated' };
+const PAGE = 10;
+let saved = null; try { saved = JSON.parse(localStorage.getItem('sess') || 'null'); } catch {}
+const S = { session: saved, dev: localStorage.getItem('dev') === '1', signals: null, calls: [], active: null, selected: null, draft: null, dry: null, msg: '',
+  find: { q: '', signal: '', status: '', page: 1 }, camp: { q: '', status: '', segment_id: '', page: 1, form: null }, cache: {}, cursor: 'c_0', syncRes: null, sim: null, simRes: null, audit: null, users: null, newUser: null, loginErr: '' };
+const me = () => S.session?.user || {};
+const isAdmin = () => me().role === 'admin';
+const canEdit = obj => isAdmin() || obj.team === me().team;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const blank = () => ({ id: null, name: '', description: '', mode: 'all', conds: [{ signal: 'page_category', op: 'in', values: [] }] });
 
 async function api(method, path, body, token) {
-  const tok = token || S.token, headers = { Authorization: 'Bearer ' + tok };
+  const tok = token ?? S.session?.token ?? '', headers = { Authorization: 'Bearer ' + tok };
   if (body) headers['Content-Type'] = 'application/json';
   const t0 = performance.now();
   let status = 0, data = null, rid = '';
   try {
     const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     status = r.status; rid = r.headers.get('X-Request-Id') || ''; data = await r.json();
-  } catch (e) { data = { error: { code: 'network', message: String(e) } }; }
-  const call = { n: S.calls.length + 1, method, path, headers, body, status, data, ms: Math.round(performance.now() - t0), rid };
+  } catch (e) { data = { error: { code: 'network', message: 'Server not reachable. It may be starting up; retry in a minute.' } }; }
+  const shown = { ...headers }; if (shown.Authorization.length > 20) shown.Authorization = shown.Authorization.slice(0, 20) + '…';
+  const logged = path === '/v1/auth/login' ? { username: body?.username, password: '••••' } : body;
+  const call = { n: S.calls.length + 1, method, path, headers: shown, body: logged, status, data, ms: Math.round(performance.now() - t0), rid };
   S.calls.unshift(call); S.calls = S.calls.slice(0, 30); S.active = call; renderInsp();
+  if (status === 401 && !token && path !== '/v1/auth/login') { signOutLocal(); render(); }
   return { status, data };
 }
 function renderInsp() {
@@ -183,31 +189,44 @@ function renderInsp() {
     <div class="lbl">Response body${c.rid ? ' · ' + esc(c.rid) : ''}</div><pre>${esc(JSON.stringify(c.data, null, 2))}</pre>`;
   $('hist').innerHTML = S.calls.map(k => `<li><button data-act="call" data-n="${k.n}">${k.status} ${k.method} ${esc(k.path)}</button></li>`).join('');
 }
-const errBox = r => `<div class="msg err"><b>${esc(r.data?.error?.message || 'Request failed.')}</b>${r.data?.error?.detail ? '<br>' + esc(r.data.error.detail) : ''}<br><span class="key">${r.status} ${esc(r.data?.error?.code)}</span></div>`;
+const errBox = r => `<div class="msg err"><b>${esc(r.data?.error?.message || 'Request failed.')}</b>${r.data?.error?.detail ? '<br>' + esc(r.data.error.detail) : ''}<br><span class="key">${r.status || ''} ${esc(r.data?.error?.code)}</span></div>`;
 const pill = (cls, t) => `<span class="pill p-${cls}">${esc(t)}</span>`;
 const sigOf = id => (S.signals || []).find(s => s.id === id);
 const vLabel = (sig, v) => sigOf(sig)?.value_labels?.[v] ?? v;
-const condsOf = rules => { const mode = rules.all ? 'all' : 'any'; return [mode, rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'eq' : 'not_in'; return { signal: c.signal, op, v: op === 'eq' ? [c.eq] : c[op] }; })]; };
-// For machines: keys, as the ad server stores them.
+const condsOf = rules => { const mode = rules.all ? 'all' : 'any'; return [mode, rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'eq' : 'not_in'; return { signal: c.signal, op, v: (op === 'eq' ? [c.eq] : c[op]).map(String) }; })]; };
 const ruleText = rules => { if (!rules) return ''; const [mode, cs] = condsOf(rules);
   return cs.map(c => `<li class="mono" style="font-size:13px">${esc(c.signal)} ${c.op === 'not_in' ? 'NOT IN' : 'IN'} [${c.v.map(esc).join(', ')}]</li>`).join(`<li class="join">${mode === 'all' ? 'and' : 'or'}</li>`); };
-// For people: labels.
 const ruleHuman = rules => { if (!rules) return ''; const [mode, cs] = condsOf(rules);
-  return cs.map(c => `<li><b>${esc(sigOf(c.signal)?.label || c.signal)}</b> ${c.op === 'not_in' ? 'is not' : 'is'} ${c.v.map(x => esc(vLabel(c.signal, String(x)))).join(' or ')}</li>`).join(`<li class="join">${mode === 'all' ? 'and' : 'or'}</li>`); };
+  return cs.map(c => `<li><b>${esc(sigOf(c.signal)?.label || c.signal)}</b> ${c.op === 'not_in' ? 'is not' : 'is'} ${c.v.map(x => esc(vLabel(c.signal, x))).join(' or ')}</li>`).join(`<li class="join">${mode === 'all' ? 'and' : 'or'}</li>`); };
+const pager = (d, act) => d.pages > 1 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="${act}" data-p="${d.page - 1}" ${d.page <= 1 ? 'disabled' : ''}>Previous</button><span class="note">Page ${d.page} of ${d.pages} · ${d.count} total</span><button class="btn sm" data-act="${act}" data-p="${d.page + 1}" ${d.page >= d.pages ? 'disabled' : ''}>Next</button></div>` : `<p class="note">${d.count} total</p>`;
 
 async function loadSignals() {
   if (S.signals) return true;
   const r = await api('GET', '/v1/signals');
   if (r.status === 200) S.signals = r.data.data; return !!S.signals;
 }
+function signOutLocal() { S.session = null; S.signals = null; S.selected = null; S.draft = null; S.dry = null; try { localStorage.removeItem('sess'); } catch {} }
 
-/* ---------- Segments (catalog) ---------- */
+/* ---------- Sign in ---------- */
+function vLogin() {
+  return `<div style="max-width:440px;margin:40px auto" class="stack">
+  <div class="brand" style="justify-content:center">Segments <small>Internal · prototype</small></div>
+  <div class="card stack"><h1 style="margin:0">Sign in</h1>
+   <label class="field"><span>Username</span><input type="text" id="lu" autocomplete="username" value="${esc(S.lu || '')}"></label>
+   <label class="field"><span>Password</span><input type="password" id="lp" autocomplete="current-password" value="${esc(S.lp || '')}"></label>
+   ${S.loginErr ? `<div class="msg err">${esc(S.loginErr)}</div>` : ''}
+   <button class="btn pri" data-act="login">Sign in</button></div>
+  <div class="card"><h2>Demo accounts</h2><p class="note" style="margin-top:0">Password for all: <code>${DEMO_PASSWORD}</code></p>
+   <table class="tbl"><tbody>${DEMO.map(([u, n, r, t]) => `<tr><td><b>${n}</b> <span class="key">${u}</span></td><td class="note">${r}, ${t}</td><td style="text-align:right"><button class="btn sm" data-act="demo" data-u="${u}">Sign in</button></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+/* ---------- Segments ---------- */
 async function vFind() {
-  const f = S.find || (S.find = { q: '', signal: '', status: '' });
+  const f = S.find;
   if (!(await loadSignals())) return `<h1>Segments</h1>${errBox(S.calls[0])}`;
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
-  const r = await api('GET', '/v1/segments' + (qs ? '?' + qs : ''));
-  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div><h1>Segments</h1></div>
+  const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([k, v]) => v && k !== 'page')), page: f.page, page_size: PAGE }).toString();
+  const r = await api('GET', '/v1/segments?' + qs);
+  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><h1>Segments</h1>
   <a class="btn pri" href="#create" data-act="new" style="text-decoration:none;display:inline-flex;align-items:center">New segment</a></div>
   <div class="row" style="margin-bottom:14px;align-items:flex-end">
    <label class="field" style="flex:2 1 240px"><span>Search</span><input type="text" id="fq" value="${esc(f.q)}" placeholder="Search by name, topic or country"></label>
@@ -215,32 +234,38 @@ async function vFind() {
    <label class="field" style="flex:1 1 140px"><span>Status</span><select id="fst">${[['', 'Any'], ['live', 'Live'], ['draft', 'Draft'], ['retired', 'Retired']].map(([v, l]) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
    <button class="btn" data-act="search">Search</button></div>`;
   if (r.status !== 200) return h + errBox(r);
-  const list = `<div class="tblwrap"><table class="tbl"><thead><tr><th>Segment</th><th>Status</th><th>Reach a day</th><th>Campaigns</th><th>Owner</th></tr></thead><tbody>` +
+  const list = `<div class="tblwrap"><table class="tbl"><thead><tr><th>Segment</th><th>Status</th><th>Reach / day</th><th>Campaigns</th><th>Team</th></tr></thead><tbody>` +
     (r.data.data.length ? r.data.data.map(s => `<tr data-id="${esc(s.id)}" class="${S.selected === s.id ? 'sel' : ''}"><td><div class="name">${esc(s.name)}</div><div class="note">${esc(s.rule_text || '')}</div></td>
-    <td>${pill(s.status, s.status[0].toUpperCase() + s.status.slice(1))}${s.draft_version && s.live_version ? '<div class="note">Draft pending</div>' : ''}</td>
-    <td>${esc(s.reach)}</td><td>${s.live_campaigns}</td><td class="note">${esc(s.owner)}</td></tr>`).join('') : `<tr><td colspan="5" class="note">No matching segments.</td></tr>`) +
-    `</tbody></table></div><p class="note">${r.data.count} segment${r.data.count === 1 ? '' : 's'}</p>`;
+    <td>${pill(s.status, cap(s.status))}${s.draft_version && s.live_version ? '<div class="note">Draft pending</div>' : ''}</td>
+    <td>${esc(s.reach)}</td><td>${s.live_campaigns}</td><td class="note">${esc(s.team)}</td></tr>`).join('') : `<tr><td colspan="5" class="note">No matching segments.</td></tr>`) +
+    `</tbody></table></div>${pager(r.data, 'fpage')}`;
   const side = S.selected ? await detailCard(S.selected) : `<div class="card note">Select a segment to view details.</div>`;
   return h + `<div class="split"><div>${list}</div><div class="side">${side}</div></div>`;
 }
 async function detailCard(id) {
   const r = await api('GET', '/v1/segments/' + id);
-  if (r.status !== 200) return `<div class="card">${errBox(r)}</div>`;
-  const s = r.data;
-  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="margin:0">${esc(s.name)}</h2>${pill(s.status, s.status[0].toUpperCase() + s.status.slice(1))}</div>
+  if (r.status !== 200) { S.selected = null; return `<div class="card">${S.msg || errBox(r)}</div>`; }
+  const s = r.data, edit = canEdit(s);
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="margin:0">${esc(s.name)}</h2>${pill(s.status, cap(s.status))}</div>
    <p style="margin:6px 0 12px">${esc(s.description)}</p>
    ${S.msg ? `<div style="margin-bottom:12px">${S.msg}</div>` : ''}
-   <div class="row" style="margin-bottom:6px">${s.status !== 'retired' ? `<button class="btn" data-act="edit" data-id="${s.id}">Edit</button>` : ''}<button class="btn" data-act="fork" data-id="${s.id}">Make a copy</button>
+   <div class="row" style="margin-bottom:6px">
+   ${s.status !== 'retired' && edit ? `<button class="btn" data-act="edit" data-id="${s.id}">Edit</button>` : ''}
+   ${s.status !== 'retired' ? `<button class="btn" data-act="fork" data-id="${s.id}">Make a copy</button>` : ''}
    ${s.draft_version ? `<button class="btn go" data-act="publish" data-id="${s.id}">Publish${s.live_version ? ' changes' : ''}</button>` : ''}
-   ${s.status !== 'retired' ? `<button class="btn ghost danger" data-act="retire" data-id="${s.id}">Retire</button>` : ''}</div>
+   ${s.draft_version && edit ? `<button class="btn" data-act="discard" data-id="${s.id}">Discard draft</button>` : ''}
+   ${s.status === 'live' ? `<button class="btn" data-act="attach" data-id="${s.id}">Attach to campaign</button>` : ''}
+   ${s.status !== 'retired' && edit ? `<button class="btn ghost danger" data-act="retire" data-id="${s.id}">Retire</button>` : ''}</div>
    <h3>${s.rules ? 'Targeting' : 'Targeting (draft)'}</h3><ul class="rules">${ruleHuman(s.rules || s.draft_rules)}</ul>
    ${s.rules && s.draft_rules ? `<h3>Pending changes (v${s.draft_version})</h3><ul class="rules">${ruleHuman(s.draft_rules)}</ul><p class="note">Not live until published.</p>` : ''}
-   <h3>Details</h3><dl class="dl"><dt>Reach</dt><dd>${esc(s.reach)} / day (est.)</dd>
+   <h3>Details</h3><dl class="dl"><dt>Reach</dt><dd>${esc(s.reach)} / day (est.)<br><span class="note">${esc(s.reach_method)}</span></dd>
    <dt>Consent</dt><dd>${esc(CONSENT[s.consent_required] || s.consent_required)}${s.modelled ? '<br><span class="note">Modelled signal</span>' : ''}</dd>
    <dt>Owner</dt><dd>${esc(s.owner)} <span class="note">(${esc(s.team)})</span></dd>
-   <dt>Live campaigns</dt><dd>${s.live_campaigns}</dd>
-   <dt>History</dt><dd>${s.versions.map(v => `v${v.version} by ${esc(v.created_by)}`).join(', ')}</dd>
-   <dt>Key</dt><dd><span class="key">${esc(s.id)}</span><br><span class="note">Stable ID used by the API and ad server.</span></dd></dl></div>`;
+   <dt>Key</dt><dd><span class="key">${esc(s.id)}</span><br><span class="note">Stable ID used by the API and ad server.</span></dd></dl>
+   <h3>Versions</h3><table class="tbl"><tbody>${s.versions.slice().reverse().map(v => `<tr><td>v${v.version}</td><td class="note">${esc(v.created_by)} · ${esc(v.created_at.slice(0, 10))}</td>
+     <td style="text-align:right">${v.version === s.live_version ? pill('live', 'Live') : v.version === s.draft_version ? pill('draft', 'Draft') : s.status === 'live' ? `<button class="btn sm" data-act="rollback" data-id="${s.id}" data-v="${v.version}">Make live</button>` : ''}</td></tr>`).join('')}</tbody></table>
+   <h3>Campaigns (${s.live_campaigns} running or paused)</h3>${s.campaigns.length ? `<table class="tbl"><tbody>${s.campaigns.slice(0, 6).map(c => `<tr><td>${esc(c.name)}<div class="note">${esc(c.advertiser)}</div></td><td style="text-align:right">${pill(c.status === 'active' ? 'live' : c.status === 'paused' ? 'draft' : 'retired', cap(c.status))}</td></tr>`).join('')}</tbody></table>
+   ${s.campaigns.length > 6 ? `<a href="#campaigns" data-act="campsfor" data-id="${s.id}">All ${s.campaigns.length} campaigns</a>` : ''}` : '<p class="note">None.</p>'}</div>`;
 }
 
 /* ---------- New / edit segment ---------- */
@@ -275,7 +300,7 @@ async function vCreate() {
     <div class="chips">${s.values.map(v => `<button class="chip" aria-pressed="${c.values.includes(v)}" data-act="tog" data-i="${i}" data-v="${esc(v)}">${esc(s.value_labels?.[v] ?? v)}</button>`).join('')}</div>
     <button class="x" data-act="rm" data-i="${i}" aria-label="Remove">×</button></div>`; }).join('')}</div>
   <button class="btn sm" data-act="add" style="margin-top:6px">+ Add condition</button></div>
-  ${S.token === 'demo-admin' ? `<div class="card"><label class="field"><span>Override reason (admins only)</span><input type="text" id="bOverride" value="${esc(d.override || '')}" placeholder="Required, 10+ characters"></label><p class="note" style="margin:6px 0 0">Applies to the minimum-size check only.</p></div>` : ''}
+  ${isAdmin() ? `<div class="card"><label class="field"><span>Override reason (admins only)</span><input type="text" id="bOverride" value="${esc(d.override || '')}" placeholder="Required, 10+ characters"></label><p class="note" style="margin:6px 0 0">Applies to the minimum-size check only.</p></div>` : ''}
   <div class="row"><button class="btn pri" data-act="dry">Check</button><button class="btn" data-act="save">${d.id ? 'Save as draft' : 'Save draft'}</button>
    ${d.savedId ? `<button class="btn go" data-act="publish" data-id="${d.savedId}">Publish</button>` : ''}</div>
   ${S.msg ? `<div>${S.msg}</div>` : ''}
@@ -287,100 +312,216 @@ async function vCreate() {
     h += `<div class="card stack"><div class="banner ${b.status}">${verdict(b)}</div>
     <div><div class="lbl">Rule</div>${esc(b.rule_text || '')}</div>
     <div class="stats"><div class="stat"><span class="note">Reach / day</span><b>${esc(b.reach)}</b></div><div class="stat"><span class="note">Consent</span><b style="font-size:15px">${esc(CONSENT[b.consent_required] || b.consent_required)}</b></div></div>
+    <p class="note" style="margin:0">${esc(b.reach_method)}</p>
     ${b.modelled ? '<p class="note" style="margin:0">Modelled signal: publisher approval required.</p>' : ''}
     <div>${b.checks.map(c => `<div class="check"><span>${pill(c.result, RESULT[c.result] || c.result)}</span><div><b>${esc(CHECK_NAMES[c.rule] || c.rule)}</b>${c.detail ? `<div class="why">${esc(c.detail)}</div>` : ''}${c.suggestion ? `<div class="why"><i>${esc(c.suggestion)}</i></div>` : ''}${c.similar_to ? `<button class="btn sm" style="margin-top:6px" data-act="fork" data-id="${esc(c.similar_to)}">Copy ${esc(c.similar_to)}</button>` : ''}</div></div>`).join('')}</div></div>`; }
   return h + '</div></div>';
 }
 
-/* ---------- Ad server sync (developer view) ---------- */
-function vSync() {
+/* ---------- Campaigns ---------- */
+async function vCampaigns() {
+  const f = S.camp;
+  const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([k, v]) => v && ['q', 'status', 'segment_id'].includes(k))), page: f.page, page_size: PAGE }).toString();
+  const r = await api('GET', '/v1/campaigns?' + qs);
+  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><h1>Campaigns</h1>${me().role !== 'viewer' ? `<button class="btn pri" data-act="campnew">New campaign</button>` : ''}</div>`;
+  if (f.form) {
+    const live = await api('GET', '/v1/segments?status=live&page_size=100');
+    const opts = live.status === 200 ? live.data.data : [];
+    h += `<div class="card stack" style="margin-bottom:16px"><h2 style="margin:0">New campaign</h2><div class="grid2">
+     <label class="field"><span>Name</span><input type="text" id="cName" value="${esc(f.form.name || '')}"></label>
+     <label class="field"><span>Advertiser</span><input type="text" id="cAdv" value="${esc(f.form.advertiser || '')}"></label>
+     <label class="field"><span>Segment (live only)</span><select id="cSeg"><option value="">Select</option>${opts.map(s => `<option value="${s.id}" ${f.form.segment_id === s.id ? 'selected' : ''}>${esc(s.name)} (${s.id})</option>`).join('')}</select></label></div>
+     ${f.form.err ? f.form.err : ''}
+     <div class="row"><button class="btn pri" data-act="campcreate">Create</button><button class="btn ghost" data-act="campcancel">Cancel</button></div></div>`;
+  }
+  h += `<div class="row" style="margin-bottom:14px;align-items:flex-end">
+   <label class="field" style="flex:2 1 240px"><span>Search</span><input type="text" id="cq" value="${esc(f.q)}" placeholder="Campaign, advertiser or segment"></label>
+   <label class="field" style="flex:1 1 140px"><span>Status</span><select id="cst">${[['', 'Any'], ['active', 'Active'], ['paused', 'Paused'], ['ended', 'Ended']].map(([v, l]) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+   ${f.segment_id ? `<span class="pill p-info" style="align-self:center">Segment ${esc(f.segment_id)} <button class="x" style="width:20px;height:20px;font-size:14px" data-act="campclearseg" aria-label="Clear">×</button></span>` : ''}
+   <button class="btn" data-act="campsearch">Search</button></div>
+   ${S.msg ? `<div style="margin-bottom:12px">${S.msg}</div>` : ''}`;
+  if (r.status !== 200) return h + errBox(r);
+  return h + `<div class="tblwrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Segment</th><th>Status</th><th>Team</th><th></th></tr></thead><tbody>${r.data.data.length ? r.data.data.map(c => `<tr>
+    <td><div class="name">${esc(c.name)}</div><div class="note">${esc(c.advertiser)} · <span class="key">${esc(c.id)}</span></div></td>
+    <td>${esc(c.segment_name || '')}<div class="key">${esc(c.segment_id)}</div></td>
+    <td>${pill(c.status === 'active' ? 'live' : c.status === 'paused' ? 'draft' : 'retired', cap(c.status))}</td><td class="note">${esc(c.team)}</td>
+    <td style="text-align:right;white-space:nowrap">${c.status !== 'ended' && canEdit(c) ? `${c.status === 'active' ? `<button class="btn sm" data-act="camp" data-id="${c.id}" data-s="paused">Pause</button>` : `<button class="btn sm" data-act="camp" data-id="${c.id}" data-s="active">Resume</button>`} <button class="btn sm ghost danger" data-act="camp" data-id="${c.id}" data-s="ended">End</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="note">No matching campaigns.</td></tr>'}</tbody></table></div>${pager(r.data, 'cpage')}`;
+}
+
+/* ---------- Activity ---------- */
+async function vAudit() {
+  if (!S.audit) { const r = await api('GET', '/v1/audit?limit=50'); if (r.status !== 200) return `<h1>Activity</h1>${errBox(r)}`; S.audit = r.data; }
+  const a = S.audit;
+  return `<h1>Activity</h1><p class="lede">Admin only.</p><div class="tblwrap"><table class="tbl"><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Object</th><th>Note</th></tr></thead><tbody>${a.data.map(x => `<tr><td class="note">${esc(x.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(x.actor)}</td><td>${esc(ACTIONS[x.action] || x.action)}</td><td class="key">${esc([x.campaign_id, x.segment_id].filter(Boolean).join(' · '))}${x.version ? ' v' + x.version : ''}</td><td class="note">${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:14px">${a.next_before ? `<button class="btn sm" data-act="auditmore">Load more</button>` : ''}<span class="spacer"></span><button class="btn sm ghost danger" data-act="reset">Reset demo data</button></div>`;
+}
+
+/* ---------- Users ---------- */
+async function vUsers() {
+  const r = await api('GET', '/v1/users');
+  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><h1>Users</h1><button class="btn pri" data-act="usernew">Add user</button></div>`;
+  if (r.status !== 200) return h + errBox(r);
+  const nu = S.newUser;
+  if (nu) h += `<div class="card stack" style="margin-bottom:16px"><h2 style="margin:0">Add user</h2><div class="grid2">
+    <label class="field"><span>Username</span><input type="text" id="uId" value="${esc(nu.username || '')}"></label>
+    <label class="field"><span>Name</span><input type="text" id="uName" value="${esc(nu.name || '')}"></label>
+    <label class="field"><span>Team</span><input type="text" id="uTeam" value="${esc(nu.team || '')}"></label>
+    <label class="field"><span>Role</span><select id="uRole">${['viewer', 'creator', 'publisher', 'admin'].map(x => `<option ${nu.role === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label class="field"><span>Password</span><input type="password" id="uPw" placeholder="8+ characters"></label></div>${nu.err || ''}
+    <div class="row"><button class="btn pri" data-act="usercreate">Create</button><button class="btn ghost" data-act="usercancel">Cancel</button></div></div>`;
+  if (S.msg) h += `<div style="margin-bottom:12px">${S.msg}</div>`;
+  return h + `<div class="tblwrap"><table class="tbl"><thead><tr><th>User</th><th>Team</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${r.data.data.map(u => `<tr>
+   <td><b>${esc(u.name)}</b> <span class="key">${esc(u.id)}</span></td><td class="note">${esc(u.team)}</td>
+   <td><select data-k="urole" data-id="${u.id}" style="width:auto">${['viewer', 'creator', 'publisher', 'admin'].map(x => `<option ${u.role === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+   <td>${u.active ? pill('live', 'Active') : pill('retired', 'Inactive')}</td>
+   <td style="text-align:right">${u.id === me().id ? '' : `<button class="btn sm" data-act="useractive" data-id="${u.id}" data-a="${u.active ? 0 : 1}">${u.active ? 'Deactivate' : 'Activate'}</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- Ad server (simulated, developer view) ---------- */
+const SIM_FIELDS = ['page_category', 'brand_safety', 'geo_country', 'device_type', 'daypart'];
+const SIM_FLAGS = ['in_market_auto', 'in_market_travel', 'interest_personal_finance'];
+function simulate(req) {
+  const consentOk = tag => tag === 'none' || !!req.consent[tag];
+  return Object.values(S.cache).map(s => {
+    const [mode, cs] = condsOf(s.rules);
+    const test = c => { const v = req.values[c.signal]; const hit = v != null && c.v.includes(v); return c.op === 'not_in' ? !hit : hit; };
+    const match = mode === 'all' ? cs.every(test) : cs.some(test);
+    return { id: s.id, version: s.version, consent: s.consent_required, match, result: !match ? 'no_match' : consentOk(s.consent_required) ? 'match' : 'no_consent' };
+  }).sort((a, b) => ({ match: 0, no_consent: 1, no_match: 2 }[a.result] - { match: 0, no_consent: 1, no_match: 2 }[b.result]) || a.id.localeCompare(b.id));
+}
+async function vAdserver() {
+  await loadSignals();
   const rows = Object.values(S.cache).sort((a, b) => a.id.localeCompare(b.id));
-  let h = `<h1>Ad server sync</h1><p class="lede">Change feed as read by the ad server (token: demo-adserver).</p>
-  <div class="row"><button class="btn pri" data-act="pull">Pull changes</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Pull as current role</button><span class="note">Cursor: <span class="key">${esc(S.cursor)}</span></span></div>`;
+  const sim = S.sim || (S.sim = { values: { page_category: 'autos', brand_safety: 'safe', geo_country: 'IN', device_type: 'mobile', daypart: 'evening', in_market_auto: 'true' }, consent: { analytics: true, personalised_ads: true } });
+  let h = `<h1>Ad server (simulated)</h1><p class="lede">Runs in this browser. Reads the real sync feed with the ad server key (<code>${AD_KEY}</code>), keeps a local copy, and matches test requests against it.</p>
+  <div class="card stack"><h2 style="margin:0">1. Sync</h2>
+  <div class="row"><button class="btn pri" data-act="pull">Pull changes</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Pull as current user</button><span class="note">Cursor: <span class="key">${esc(S.cursor)}</span> · ${rows.length} live segments cached</span></div>`;
   const r = S.syncRes;
-  if (r && r.status !== 200) h += `<div style="margin-top:14px">${errBox(r)}</div>`;
-  else if (r) h += `<div class="msg ok" style="margin-top:14px">${r.data.changes.length} change${r.data.changes.length === 1 ? '' : 's'} received.</div>
-    <div class="card" style="margin-top:12px">${r.data.changes.length ? r.data.changes.map(c => `<div class="feed"><b>${esc(c.op)}</b> <span class="key">${esc(c.id)}${c.version ? ' v' + c.version : ''} · ${esc(c.cursor)}</span>${c.rules ? `<ul class="rules">${ruleText(c.rules)}</ul>` : ''}</div>`).join('') : '<span class="note">No new changes.</span>'}</div>`;
-  h += `<h3>Local cache (${rows.length})</h3>${rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Version</th><th>Rules</th></tr></thead><tbody>${rows.map(s => `<tr><td class="key">${esc(s.id)}</td><td>v${s.version}</td><td><ul class="rules" style="margin:0">${ruleText(s.rules)}</ul></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Empty.</p>'}`;
+  if (r && r.status !== 200) h += errBox(r);
+  else if (r) h += `<div class="msg ok">${r.data.changes.length} change${r.data.changes.length === 1 ? '' : 's'} received.</div>${r.data.changes.length ? `<div>${r.data.changes.slice(0, 30).map(c => `<div class="feed"><b>${esc(c.op)}</b> <span class="key">${esc(c.id)}${c.version ? ' v' + c.version : ''} · ${esc(c.cursor)}${c.consent_required ? ' · consent: ' + esc(c.consent_required) : ''}</span>${c.rules ? `<ul class="rules">${ruleText(c.rules)}</ul>` : ''}</div>`).join('')}${r.data.changes.length > 30 ? `<p class="note">${r.data.changes.length - 30} more not shown.</p>` : ''}</div>` : ''}`;
+  h += `</div><div class="card stack" style="margin-top:16px"><h2 style="margin:0">2. Test a request</h2>
+  <div class="grid2">${SIM_FIELDS.map(id => { const s = sigOf(id); return `<label class="field"><span>${esc(s.label)}</span><select data-k="simv" data-sig="${id}"><option value="">Unknown</option>${s.values.map(v => `<option value="${v}" ${sim.values[id] === v ? 'selected' : ''}>${esc(s.value_labels[v])}</option>`).join('')}</select></label>`; }).join('')}</div>
+  <div class="row">${SIM_FLAGS.map(id => `<label class="toggle"><input type="checkbox" data-k="simf" data-sig="${id}" ${sim.values[id] === 'true' ? 'checked' : ''}> ${esc(sigOf(id).label)}</label>`).join('')}</div>
+  <div class="row"><span class="note">User consent:</span>${['analytics', 'personalised_ads', 'explicit'].map(c => `<label class="toggle"><input type="checkbox" data-k="simc" data-c="${c}" ${sim.consent[c] ? 'checked' : ''}> ${CONSENT[c]}</label>`).join('')}</div>
+  <div class="row"><button class="btn pri" data-act="simrun" ${rows.length ? '' : 'disabled'}>Match</button>${rows.length ? '' : '<span class="note">Pull first.</span>'}</div>`;
+  if (S.simRes) { const m = S.simRes.filter(x => x.result === 'match'), nc = S.simRes.filter(x => x.result === 'no_consent');
+    h += `<div class="msg ${m.length ? 'ok' : 'err'}">${m.length} segment${m.length === 1 ? '' : 's'} matched${nc.length ? `, ${nc.length} excluded for missing consent` : ''}.</div>
+    <table class="tbl"><thead><tr><th>Key</th><th>Result</th><th>Consent needed</th></tr></thead><tbody>${S.simRes.filter(x => x.result !== 'no_match').map(x => `<tr><td class="key">${esc(x.id)} v${x.version}</td><td>${x.result === 'match' ? pill('pass', 'Match') : pill('block', 'No consent')}</td><td class="note">${esc(CONSENT[x.consent])}</td></tr>`).join('') || '<tr><td colspan="3" class="note">No matches.</td></tr>'}</tbody></table>`; }
+  h += `</div>`;
   return h;
 }
 async function pull(fromScratch, asMe) {
   if (fromScratch) { S.cache = {}; S.cursor = 'c_0'; }
-  const r = await api('GET', '/v1/sync?since=' + S.cursor, null, asMe ? null : 'demo-adserver');
-  S.syncRes = r;
-  if (r.status === 200) { for (const c of r.data.changes) { if (c.op === 'retire') delete S.cache[c.id]; else S.cache[c.id] = c; } S.cursor = r.data.next_cursor; }
-}
-
-/* ---------- Activity ---------- */
-const ACTIONS = { 'segment.created': 'Created', 'segment.forked': 'Copied', 'segment.edited': 'Edited', 'segment.published': 'Published', 'segment.retired': 'Retired', 'segment.published_with_override': 'Published with override', 'segment.migrated': 'Imported' };
-async function vAudit() {
-  const r = await api('GET', '/v1/audit');
-  let h = `<h1>Activity</h1><p class="lede">Admin only.</p>`;
-  if (r.status !== 200) return h + errBox(r);
-  return h + `<div class="tblwrap"><table class="tbl"><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Segment</th><th>Note</th></tr></thead><tbody>${r.data.data.map(a => `<tr><td class="note">${esc(a.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(a.actor)}</td><td>${esc(ACTIONS[a.action] || a.action)}</td><td class="key">${esc(a.segment_id || '')}${a.version ? ' v' + a.version : ''}</td><td class="note">${esc(a.detail)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="row" style="margin-top:14px"><button class="btn sm" data-act="reset">Reset demo data</button></div>`;
+  let r;
+  do {
+    r = await api('GET', '/v1/sync?since=' + S.cursor + '&limit=500', null, asMe ? undefined : AD_KEY);
+    if (r.status !== 200) break;
+    for (const c of r.data.changes) { if (c.op === 'retire') delete S.cache[c.id]; else S.cache[c.id] = c; }
+    S.cursor = r.data.next_cursor;
+  } while (r.data.has_more);
+  S.syncRes = r; S.simRes = null;
 }
 
 /* ---------- API reference (developer view) ---------- */
 const EPS = [
-  ['Find', [['GET', '/v1/segments?q=&signal=&owner=&status=', 'Search the catalog', 'viewer, creator, publisher, admin'],
-    ['GET', '/v1/segments/{id}', 'Definition, owner, reach range, consent, versions', 'viewer, creator, publisher, admin'],
-    ['GET', '/v1/signals', 'The approved building blocks (read-only)', 'viewer, creator, publisher, admin']]],
-  ['Create and check', [['POST', '/v1/segments:dry-run', 'Check a rule without saving', 'creator, publisher, admin'],
-    ['POST', '/v1/segments', 'Create a draft', 'creator, publisher, admin'],
-    ['POST', '/v1/segments/{id}:fork', 'Copy a segment as a new draft', 'creator, publisher, admin'],
-    ['PATCH', '/v1/segments/{id}', 'Edit; new rules become a new draft version', 'owner, admin'],
-    ['POST', '/v1/segments/{id}:publish', 'Re-run checks and go live', 'owner; publisher for modelled; admin'],
-    ['POST', '/v1/segments/{id}:retire', 'Retire; 409 while live campaigns use it', 'owner, admin']]],
-  ['Integrate', [['GET', '/v1/sync?since={cursor}', 'Changes since the last pull', 'ad_server only'],
-    ['GET', '/v1/segments/{id}/audit', 'Change history', 'admin']]]
+  ['Sign-in', [['POST', '/v1/auth/login', 'Username and password → session token (12 h)', 'anyone'], ['POST', '/v1/auth/logout', 'End the session', 'signed in'], ['GET', '/v1/me', 'Current identity', 'signed in']]],
+  ['Find', [['GET', '/v1/segments?q=&signal=&owner=&status=&page=&page_size=', 'Search the catalog (paged)', 'viewer and up'],
+    ['GET', '/v1/segments/{id}', 'Definition, versions, reach, consent, campaigns', 'viewer and up'],
+    ['GET', '/v1/signals', 'Approved building blocks (read-only)', 'viewer and up']]],
+  ['Create and check', [['POST', '/v1/segments:dry-run', 'Check a rule without saving', 'creator and up'],
+    ['POST', '/v1/segments', 'Create a draft (names are unique)', 'creator and up'],
+    ['POST', '/v1/segments/{id}:fork', 'Copy as a new draft', 'creator and up'],
+    ['PATCH', '/v1/segments/{id}', 'Edit; new rules become a draft version', 'owning team, admin'],
+    ['DELETE', '/v1/segments/{id}/draft', 'Discard the draft', 'owning team, admin'],
+    ['POST', '/v1/segments/{id}:publish', 'Re-run checks and go live', 'owning team; publisher for modelled; admin'],
+    ['POST', '/v1/segments/{id}:rollback', 'Make an earlier version live again', 'as publish'],
+    ['POST', '/v1/segments/{id}:retire', 'Retire; 409 while campaigns use it', 'owning team, admin']]],
+  ['Campaigns', [['GET', '/v1/campaigns?q=&status=&segment_id=', 'List (paged)', 'viewer and up'], ['POST', '/v1/campaigns', 'Create and attach a live segment', 'creator and up'], ['PATCH', '/v1/campaigns/{id}', 'Pause, resume, end or change segment', 'owning team, admin']]],
+  ['Integrate', [['GET', '/v1/sync?since={cursor}', 'Changes since the last pull, with consent', 'ad_server key'],
+    ['GET', '/v1/segments/{id}/audit', 'Change history for one segment', 'viewer and up'], ['GET', '/v1/audit?before=&limit=', 'All changes (paged)', 'admin']]],
+  ['Admin', [['GET', '/v1/users', 'List users', 'admin'], ['POST', '/v1/users', 'Add a user', 'admin'], ['PATCH', '/v1/users/{id}', 'Change role, team, password or deactivate', 'admin']]]
 ];
 function vDocs() {
   const o = location.origin;
-  const ex1 = `curl -s ${o}/v1/segments?q=auto \\\n  -H "Authorization: Bearer demo-ops"`;
-  const ex2 = `curl -s -X POST ${o}/v1/segments:dry-run \\\n  -H "Authorization: Bearer demo-ops" -H "Content-Type: application/json" \\\n  -d '{"rules":{"all":[{"signal":"page_category","in":["autos"]},{"signal":"geo_country","eq":"IN"}]}}'`;
-  const ex3 = `curl -s "${o}/v1/sync?since=c_0" \\\n  -H "Authorization: Bearer demo-adserver"`;
+  const ex1 = `TOKEN=$(curl -s -X POST ${o}/v1/auth/login \\\n  -H "Content-Type: application/json" \\\n  -d '{"username":"priya","password":"${DEMO_PASSWORD}"}' \\\n  | sed -n 's/.*"token": "\\([^"]*\\)".*/\\1/p')`;
+  const ex2 = `curl -s "${o}/v1/segments?q=india" -H "Authorization: Bearer $TOKEN"`;
+  const ex3 = `curl -s -X POST ${o}/v1/segments:dry-run \\\n  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \\\n  -d '{"rules":{"all":[{"signal":"page_category","in":["autos"]},{"signal":"geo_country","eq":"IN"}]}}'`;
+  const ex4 = `curl -s "${o}/v1/sync?since=c_0" -H "Authorization: Bearer ${AD_KEY}"`;
   return `<h1>API reference</h1><p class="lede">REST/JSON, versioned under /v1.</p>
   <div class="split"><div class="card">${EPS.map(([g, list]) => `<h3>${g}</h3>${list.map(e => `<div class="ep"><span class="m ${e[0]}">${e[0]}</span><div><code>${esc(e[1])}</code><p>${esc(e[2])} · <i>${esc(e[3])}</i></p></div></div>`).join('')}`).join('')}</div>
-  <div class="card side"><h2>Examples</h2><p class="note">Header: <code>Authorization: Bearer &lt;token&gt;</code>. Demo tokens: ${ROLES.map(r => `<code>${r[0]}</code>`).join(', ')}.</p>
+  <div class="card side"><h2>Examples</h2><p class="note">People sign in for a session token. Services use API keys.</p>
   <p class="note">Error format: <code>{"error": {"code", "message", "detail"}}</code>. 403 responses include <code>required_role</code>.</p>
-  ${[ex1, ex2, ex3].map((x, i) => `<div class="codebox"><button class="btn sm copy" data-act="copy" data-i="${i}">Copy</button><pre>${esc(x)}</pre></div>`).join('')}</div></div>`;
+  ${[ex1, ex2, ex3, ex4].map((x, i) => `<div class="codebox"><button class="btn sm copy" data-act="copy" data-i="${i}">Copy</button><pre>${esc(x)}</pre></div>`).join('')}</div></div>`;
 }
 
 /* ---------- render, routing, events ---------- */
-const VIEWS = { find: vFind, create: vCreate, sync: vSync, audit: vAudit, docs: vDocs };
+const VIEWS = { find: vFind, create: vCreate, campaigns: vCampaigns, audit: vAudit, users: vUsers, adserver: vAdserver, docs: vDocs };
 const route = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'find';
 let seq = 0;
 function setDev(on) { S.dev = on; try { localStorage.setItem('dev', on ? '1' : '0'); } catch {} }
 async function render() {
-  const v = route(), my = ++seq;
-  if ((v === 'sync' || v === 'docs') && !S.dev) setDev(true);
-  $('devToggle').checked = S.dev; $('dev').hidden = !S.dev;
-  document.querySelectorAll('#nav a').forEach(a => { a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v); if (a.hasAttribute('data-dev')) a.hidden = !S.dev; });
-  $('who').innerHTML = ROLES.map(([t, l]) => `<option value="${t}" ${t === S.token ? 'selected' : ''}>${l}</option>`).join('');
-  $('who').title = NOTES[S.token];
+  const my = ++seq;
+  if (!S.session) { $('bar').hidden = true; $('dev').hidden = true; $('view').innerHTML = vLogin(); return; }
+  let v = route();
+  if ((v === 'adserver' || v === 'docs') && !S.dev) setDev(true);
+  if ((v === 'audit' || v === 'users') && !isAdmin()) { location.hash = 'find'; return; }
+  $('bar').hidden = false; $('devToggle').checked = S.dev; $('dev').hidden = !S.dev;
+  document.querySelectorAll('#nav a').forEach(a => { a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v); a.hidden = (a.hasAttribute('data-dev') && !S.dev) || (a.hasAttribute('data-admin') && !isAdmin()); });
+  $('whoName').textContent = `${me().name} · ${me().role}, ${me().team}`;
   const html = await VIEWS[v]();
   if (my === seq) $('view').innerHTML = html;
   S.msg = '';
 }
 const result = (r, okText) => r.status < 300 ? `<div class="msg ok">${okText}</div>` : errBox(r) + (r.data?.error?.checks ? `<ul class="rules">${r.data.error.checks.filter(c => c.result === 'block' || c.result === 'warn').map(c => `<li class="note">${esc(CHECK_NAMES[c.rule] || c.rule)}: ${esc(c.detail)}</li>`).join('')}</ul>` : '');
+async function doLogin(u, p) {
+  const r = await api('POST', '/v1/auth/login', { username: u, password: p }, '');
+  if (r.status !== 200) { S.loginErr = r.data?.error?.message || 'Sign-in failed.'; S.lu = u; return render(); }
+  S.session = { token: r.data.token, user: r.data.user }; S.loginErr = ''; S.lp = '';
+  try { localStorage.setItem('sess', JSON.stringify(S.session)); } catch {}
+  location.hash = 'find'; render();
+}
 
 document.addEventListener('click', async e => {
   const row = e.target.closest('tr[data-id]');
   if (row && !e.target.closest('button')) { S.selected = row.dataset.id; return render(); }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, d = S.draft, i = +b.dataset.i;
+  if (a === 'login') return doLogin($('lu').value.trim(), $('lp').value);
+  if (a === 'demo') return doLogin(b.dataset.u, DEMO_PASSWORD);
+  if (a === 'logout') { await api('POST', '/v1/auth/logout', {}); signOutLocal(); S.audit = null; return render(); }
   if (a === 'new') { S.draft = blank(); S.dry = null; return; }
   if (a === 'call') { S.active = S.calls.find(c => c.n === +b.dataset.n); renderInsp(); return; }
-  if (a === 'search') { S.find = { q: $('fq').value, signal: $('fsig').value, status: $('fst').value }; S.selected = null; return render(); }
-  if (a === 'fork') { const r = await api('POST', `/v1/segments/${b.dataset.id}:fork`, {}); if (r.status === 201) { S.selected = r.data.segment.id; S.find = { q: '', signal: '', status: '' }; } S.msg = result(r, `Copy created as a draft.`); location.hash === '#find' ? render() : (location.hash = 'find'); return; }
+  if (a === 'search') { S.find = { q: $('fq').value, signal: $('fsig').value, status: $('fst').value, page: 1 }; S.selected = null; return render(); }
+  if (a === 'fpage') { S.find.page = +b.dataset.p; return render(); }
+  if (a === 'cpage') { S.camp.page = +b.dataset.p; return render(); }
+  if (a === 'fork') { const r = await api('POST', `/v1/segments/${b.dataset.id}:fork`, {}); if (r.status === 201) { S.selected = r.data.segment.id; S.find = { q: '', signal: '', status: '', page: 1 }; } S.msg = result(r, `Copy created as a draft.`); location.hash === '#find' ? render() : (location.hash = 'find'); return; }
   if (a === 'edit') { const r = await api('GET', '/v1/segments/' + b.dataset.id); if (r.status !== 200) return; const s = r.data, rules = s.draft_rules || s.rules, mode = rules.all ? 'all' : 'any';
     S.draft = { id: s.id, name: s.name, description: s.description, mode, conds: rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'in' : 'not_in'; return { signal: c.signal, op, values: 'eq' in c ? [String(c.eq)] : c[op === 'in' ? 'in' : 'not_in'] }; }) }; S.dry = null; location.hash = 'create'; return; }
   if (a === 'publish') { const body = {}; const ov = $('bOverride')?.value; if (ov) body.override_reason = ov;
     const r = await api('POST', `/v1/segments/${b.dataset.id}:publish`, body);
-    S.msg = result(r, `Published.`);
-    if (r.status === 200 && S.draft) S.draft.savedId = null; return render(); }
+    S.msg = result(r, `Published.`); if (r.status === 200 && S.draft) S.draft.savedId = null; return render(); }
+  if (a === 'rollback') { const r = await api('POST', `/v1/segments/${b.dataset.id}:rollback`, { version: +b.dataset.v }); S.msg = result(r, `v${b.dataset.v} is live.`); return render(); }
+  if (a === 'discard') { const r = await api('DELETE', `/v1/segments/${b.dataset.id}/draft`); S.msg = result(r, r.data?.deleted ? 'Draft deleted.' : 'Draft discarded.'); if (r.data?.deleted) S.selected = null; return render(); }
   if (a === 'retire') { const r = await api('POST', `/v1/segments/${b.dataset.id}:retire`, {}); S.msg = result(r, `Retired.`); return render(); }
+  if (a === 'attach') { S.camp.form = { segment_id: b.dataset.id }; location.hash = 'campaigns'; return; }
+  if (a === 'campsfor') { S.camp = { q: '', status: '', segment_id: b.dataset.id, page: 1, form: null }; return; }
+  if (a === 'campnew') { S.camp.form = {}; return render(); }
+  if (a === 'campcancel') { S.camp.form = null; return render(); }
+  if (a === 'campclearseg') { S.camp.segment_id = ''; S.camp.page = 1; return render(); }
+  if (a === 'campsearch') { S.camp.q = $('cq').value; S.camp.status = $('cst').value; S.camp.page = 1; return render(); }
+  if (a === 'campcreate') { const f = { name: $('cName').value, advertiser: $('cAdv').value, segment_id: $('cSeg').value };
+    const r = await api('POST', '/v1/campaigns', f);
+    if (r.status === 201) { S.camp.form = null; S.msg = result(r, `Campaign ${esc(r.data.campaign.id)} created.`); } else S.camp.form = { ...f, err: errBox(r) };
+    return render(); }
+  if (a === 'camp') { const r = await api('PATCH', `/v1/campaigns/${b.dataset.id}`, { status: b.dataset.s }); S.msg = result(r, `${b.dataset.id}: ${b.dataset.s}.`); return render(); }
+  if (a === 'auditmore') { const r = await api('GET', `/v1/audit?limit=50&before=${S.audit.next_before}`); if (r.status === 200) S.audit = { data: S.audit.data.concat(r.data.data), next_before: r.data.next_before }; return render(); }
+  if (a === 'usernew') { S.newUser = { role: 'creator' }; return render(); }
+  if (a === 'usercancel') { S.newUser = null; return render(); }
+  if (a === 'usercreate') { const f = { username: $('uId').value.trim(), name: $('uName').value.trim(), team: $('uTeam').value.trim(), role: $('uRole').value, password: $('uPw').value };
+    const r = await api('POST', '/v1/users', f);
+    if (r.status === 201) { S.newUser = null; S.msg = result(r, `User ${esc(f.username)} created.`); } else S.newUser = { ...f, err: errBox(r) };
+    return render(); }
+  if (a === 'useractive') { const r = await api('PATCH', `/v1/users/${b.dataset.id}`, { active: b.dataset.a === '1' }); S.msg = result(r, 'Saved.'); return render(); }
   if (a === 'preset') { S.draft = b.dataset.p === 'clear' ? blank() : JSON.parse(JSON.stringify(PRESETS[b.dataset.p])); S.dry = null; return render(); }
   if (a === 'mode') { d.mode = b.dataset.m; return render(); }
   if (a === 'tog') { const c = d.conds[i], v = b.dataset.v; c.values = c.values.includes(v) ? c.values.filter(x => x !== v) : [...c.values, v]; return render(); }
@@ -394,17 +535,28 @@ document.addEventListener('click', async e => {
     S.msg = result(r, d.id ? `Saved as draft v${esc(r.data?.segment?.draft_version)}.${r.data?.segment?.live_version ? ` Live: v${r.data.segment.live_version}.` : ''}` : `Draft saved.`);
     return render(); }
   if (a === 'pull' || a === 'pullfresh' || a === 'pullme') { await pull(a === 'pullfresh', a === 'pullme'); return render(); }
-  if (a === 'reset') { const r = await api('POST', '/v1/demo:reset', {}); S.cache = {}; S.cursor = 'c_0'; S.syncRes = null; S.selected = null; S.msg = ''; if (r.status === 200) render(); return; }
+  if (a === 'simrun') { S.simRes = simulate(S.sim); return render(); }
+  if (a === 'reset') { const r = await api('POST', '/v1/demo:reset', {}); if (r.status === 200) { S.cache = {}; S.cursor = 'c_0'; S.syncRes = null; signOutLocal(); render(); } return; }
   if (a === 'copy') { const pre = b.nextElementSibling.textContent; navigator.clipboard?.writeText(pre).then(() => b.textContent = 'Copied', () => b.textContent = 'Copy failed'); }
 });
-document.addEventListener('input', e => { const d = S.draft; if (!d) return;
-  if (e.target.id === 'bName') d.name = e.target.value; else if (e.target.id === 'bDesc') d.description = e.target.value; else if (e.target.id === 'bOverride') d.override = e.target.value; });
-document.addEventListener('change', e => { const t = e.target, d = S.draft;
-  if (t.id === 'devToggle') { setDev(t.checked); if (!t.checked && (route() === 'sync' || route() === 'docs')) { location.hash = 'find'; return; } return render(); }
-  if (t.id === 'who') { S.token = t.value; try { localStorage.setItem('tok', t.value); } catch {} S.dry = null; S.msg = ''; return render(); }
+document.addEventListener('input', e => { const d = S.draft, id = e.target.id;
+  if (id === 'lu') S.lu = e.target.value; if (id === 'lp') S.lp = e.target.value;
+  if (!d) return;
+  if (id === 'bName') d.name = e.target.value; else if (id === 'bDesc') d.description = e.target.value; else if (id === 'bOverride') d.override = e.target.value; });
+document.addEventListener('change', async e => { const t = e.target, d = S.draft;
+  if (t.id === 'devToggle') { setDev(t.checked); if (!t.checked && (route() === 'adserver' || route() === 'docs')) { location.hash = 'find'; return; } return render(); }
+  if (t.dataset.k === 'urole') { const r = await api('PATCH', `/v1/users/${t.dataset.id}`, { role: t.value }); S.msg = result(r, 'Saved.'); return render(); }
+  if (t.dataset.k === 'simv') { S.sim.values[t.dataset.sig] = t.value || undefined; return; }
+  if (t.dataset.k === 'simf') { S.sim.values[t.dataset.sig] = t.checked ? 'true' : undefined; return; }
+  if (t.dataset.k === 'simc') { S.sim.consent[t.dataset.c] = t.checked; return; }
   if (t.dataset.k === 'signal') { d.conds[+t.dataset.i] = { signal: t.value, op: 'in', values: [] }; render(); }
   else if (t.dataset.k === 'op') { d.conds[+t.dataset.i].op = t.value; render(); } });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fq') document.querySelector('[data-act=search]')?.click(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'fq') document.querySelector('[data-act=search]')?.click();
+  if (e.target.id === 'cq') document.querySelector('[data-act=campsearch]')?.click();
+  if (e.target.id === 'lu' || e.target.id === 'lp') document.querySelector('[data-act=login]')?.click();
+});
 addEventListener('hashchange', render);
 render();
 }
