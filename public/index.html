@@ -129,9 +129,9 @@ select,input[type=text]{background:#fff;border:1px solid #cdd2da;border-radius:6
 <main>
   <div id="view"><p class="note">Loading…</p></div>
   <details class="devp" id="dev" open>
-    <summary>Developer view: API calls</summary>
+    <summary>API calls</summary>
     <div class="in">
-      <div><div id="insp"><p class="note">Calls to the API appear here.</p></div></div>
+      <div><div id="insp"><p class="note">No calls yet.</p></div></div>
       <div><div class="lbl">Recent calls</div><ul class="hist" id="hist"></ul></div>
     </div>
   </details>
@@ -146,14 +146,14 @@ const ROLES = [
   ['demo-adserver', 'Ad server (service)']
 ];
 const NOTES = {
-  'demo-ops': 'You can search, check, create and publish your own segments. Segments that use a data science model need someone from data science to publish them.',
-  'demo-datasci': 'You can do everything Ops can, and publish segments that use a data science model.',
-  'demo-admin': 'You can retire any segment, see the activity log, and override the minimum-size check with a written reason.',
-  'demo-viewer': 'You can look, but not change anything.',
-  'demo-adserver': 'This is a machine account. It can only read the ad server feed, so most pages will refuse it.'
+  'demo-ops': 'Creator: create, edit and publish own segments. Modelled segments require a publisher.',
+  'demo-datasci': 'Publisher: creator permissions, plus publishing modelled segments.',
+  'demo-admin': 'Admin: retire any segment, view activity, override size check.',
+  'demo-viewer': 'Viewer: read only.',
+  'demo-adserver': 'Service account: sync feed only.'
 };
 const CONSENT = { none: 'None needed', personalised_ads: 'Personalised-ads consent', explicit: 'Explicit consent', analytics: 'Analytics consent' };
-const CHECK_NAMES = { sensitive_signals: 'Sensitive data', purpose: 'Allowed use', min_size: 'Big enough', near_duplicate: 'Not a duplicate', consent: 'Consent needed' };
+const CHECK_NAMES = { sensitive_signals: 'Sensitive signal', purpose: 'Purpose limit', min_size: 'Minimum size', near_duplicate: 'Duplicate', consent: 'Consent' };
 const RESULT = { pass: 'Passed', warn: 'Warning', block: 'Blocked', info: 'Info' };
 const S = { token: localStorage.getItem('tok') || 'demo-ops', dev: localStorage.getItem('dev') === '1', signals: null, calls: [], active: null, selected: null,
   draft: null, dry: null, msg: '', cache: {}, cursor: 'c_0', syncRes: null };
@@ -183,7 +183,7 @@ function renderInsp() {
     <div class="lbl">Response body${c.rid ? ' · ' + esc(c.rid) : ''}</div><pre>${esc(JSON.stringify(c.data, null, 2))}</pre>`;
   $('hist').innerHTML = S.calls.map(k => `<li><button data-act="call" data-n="${k.n}">${k.status} ${k.method} ${esc(k.path)}</button></li>`).join('');
 }
-const errBox = r => `<div class="msg err"><b>${esc(r.data?.error?.message || 'Something went wrong.')}</b>${r.data?.error?.detail ? '<br>' + esc(r.data.error.detail) : ''}<br><span class="key">${r.status} ${esc(r.data?.error?.code)}</span></div>`;
+const errBox = r => `<div class="msg err"><b>${esc(r.data?.error?.message || 'Request failed.')}</b>${r.data?.error?.detail ? '<br>' + esc(r.data.error.detail) : ''}<br><span class="key">${r.status} ${esc(r.data?.error?.code)}</span></div>`;
 const pill = (cls, t) => `<span class="pill p-${cls}">${esc(t)}</span>`;
 const sigOf = id => (S.signals || []).find(s => s.id === id);
 const vLabel = (sig, v) => sigOf(sig)?.value_labels?.[v] ?? v;
@@ -207,20 +207,20 @@ async function vFind() {
   if (!(await loadSignals())) return `<h1>Segments</h1>${errBox(S.calls[0])}`;
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const r = await api('GET', '/v1/segments' + (qs ? '?' + qs : ''));
-  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div><h1>Segments</h1><p class="lede" style="margin:0">Check what already exists before you make something new. Click a segment to see it, copy it or change it.</p></div>
+  let h = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div><h1>Segments</h1></div>
   <a class="btn pri" href="#create" data-act="new" style="text-decoration:none;display:inline-flex;align-items:center">New segment</a></div>
   <div class="row" style="margin-bottom:14px;align-items:flex-end">
-   <label class="field" style="flex:2 1 240px"><span>Search</span><input type="text" id="fq" value="${esc(f.q)}" placeholder="Name, topic or country, e.g. travel, India"></label>
-   <label class="field" style="flex:1 1 180px"><span>Uses</span><select id="fsig"><option value="">Anything</option>${S.signals.map(s => `<option value="${s.id}" ${f.signal === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
+   <label class="field" style="flex:2 1 240px"><span>Search</span><input type="text" id="fq" value="${esc(f.q)}" placeholder="Search by name, topic or country"></label>
+   <label class="field" style="flex:1 1 180px"><span>Signal</span><select id="fsig"><option value="">Any</option>${S.signals.map(s => `<option value="${s.id}" ${f.signal === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
    <label class="field" style="flex:1 1 140px"><span>Status</span><select id="fst">${[['', 'Any'], ['live', 'Live'], ['draft', 'Draft'], ['retired', 'Retired']].map(([v, l]) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
    <button class="btn" data-act="search">Search</button></div>`;
   if (r.status !== 200) return h + errBox(r);
   const list = `<div class="tblwrap"><table class="tbl"><thead><tr><th>Segment</th><th>Status</th><th>Reach a day</th><th>Campaigns</th><th>Owner</th></tr></thead><tbody>` +
     (r.data.data.length ? r.data.data.map(s => `<tr data-id="${esc(s.id)}" class="${S.selected === s.id ? 'sel' : ''}"><td><div class="name">${esc(s.name)}</div><div class="note">${esc(s.rule_text || '')}</div></td>
-    <td>${pill(s.status, s.status[0].toUpperCase() + s.status.slice(1))}${s.draft_version && s.live_version ? '<div class="note">edit waiting</div>' : ''}</td>
-    <td>${esc(s.reach)}</td><td>${s.live_campaigns}</td><td class="note">${esc(s.owner)}</td></tr>`).join('') : `<tr><td colspan="5" class="note">No segments match. Try fewer words.</td></tr>`) +
+    <td>${pill(s.status, s.status[0].toUpperCase() + s.status.slice(1))}${s.draft_version && s.live_version ? '<div class="note">Draft pending</div>' : ''}</td>
+    <td>${esc(s.reach)}</td><td>${s.live_campaigns}</td><td class="note">${esc(s.owner)}</td></tr>`).join('') : `<tr><td colspan="5" class="note">No matching segments.</td></tr>`) +
     `</tbody></table></div><p class="note">${r.data.count} segment${r.data.count === 1 ? '' : 's'}</p>`;
-  const side = S.selected ? await detailCard(S.selected) : `<div class="card note">Pick a segment to see what it targets, who owns it and what you can do with it.</div>`;
+  const side = S.selected ? await detailCard(S.selected) : `<div class="card note">Select a segment to view details.</div>`;
   return h + `<div class="split"><div>${list}</div><div class="side">${side}</div></div>`;
 }
 async function detailCard(id) {
@@ -233,14 +233,14 @@ async function detailCard(id) {
    <div class="row" style="margin-bottom:6px">${s.status !== 'retired' ? `<button class="btn" data-act="edit" data-id="${s.id}">Edit</button>` : ''}<button class="btn" data-act="fork" data-id="${s.id}">Make a copy</button>
    ${s.draft_version ? `<button class="btn go" data-act="publish" data-id="${s.id}">Publish${s.live_version ? ' changes' : ''}</button>` : ''}
    ${s.status !== 'retired' ? `<button class="btn ghost danger" data-act="retire" data-id="${s.id}">Retire</button>` : ''}</div>
-   <h3>${s.rules ? 'Targets' : 'Will target (draft)'}</h3><ul class="rules">${ruleHuman(s.rules || s.draft_rules)}</ul>
-   ${s.rules && s.draft_rules ? `<h3>Waiting to publish</h3><ul class="rules">${ruleHuman(s.draft_rules)}</ul><p class="note">Campaigns keep using the version above until this is published.</p>` : ''}
-   <h3>Details</h3><dl class="dl"><dt>Reach</dt><dd>${esc(s.reach)} people a day (estimate)</dd>
-   <dt>Consent</dt><dd>${esc(CONSENT[s.consent_required] || s.consent_required)}${s.modelled ? '<br><span class="note">Uses a data science model</span>' : ''}</dd>
+   <h3>${s.rules ? 'Targeting' : 'Targeting (draft)'}</h3><ul class="rules">${ruleHuman(s.rules || s.draft_rules)}</ul>
+   ${s.rules && s.draft_rules ? `<h3>Pending changes (v${s.draft_version})</h3><ul class="rules">${ruleHuman(s.draft_rules)}</ul><p class="note">Not live until published.</p>` : ''}
+   <h3>Details</h3><dl class="dl"><dt>Reach</dt><dd>${esc(s.reach)} / day (est.)</dd>
+   <dt>Consent</dt><dd>${esc(CONSENT[s.consent_required] || s.consent_required)}${s.modelled ? '<br><span class="note">Modelled signal</span>' : ''}</dd>
    <dt>Owner</dt><dd>${esc(s.owner)} <span class="note">(${esc(s.team)})</span></dd>
-   <dt>Campaigns</dt><dd>${s.live_campaigns} running</dd>
+   <dt>Live campaigns</dt><dd>${s.live_campaigns}</dd>
    <dt>History</dt><dd>${s.versions.map(v => `v${v.version} by ${esc(v.created_by)}`).join(', ')}</dd>
-   <dt>Key</dt><dd><span class="key">${esc(s.id)}</span><br><span class="note">Used by the API and the ad server. It stays the same if the name changes.</span></dd></dl></div>`;
+   <dt>Key</dt><dd><span class="key">${esc(s.id)}</span><br><span class="note">Stable ID used by the API and ad server.</span></dd></dl></div>`;
 }
 
 /* ---------- New / edit segment ---------- */
@@ -253,52 +253,55 @@ const PRESETS = {
   purpose: { name: 'Daily visitors', description: 'Uses an analytics-only signal.', mode: 'all', conds: [{ signal: 'visit_frequency', op: 'in', values: ['daily'] }] }
 };
 const rulesBody = d => ({ [d.mode]: d.conds.map(c => ({ signal: c.signal, [c.op]: c.values })) });
-const VERDICT = { pass: ['Ready to publish', 'Every check passed.'], warn: ['You can publish, but look at the warning first', 'Nothing blocks this segment.'], blocked: ["This can't be published", 'Change the rules using the reasons below.'] };
+const verdict = b => { const blocks = b.checks.filter(c => c.result === 'block'), warns = b.checks.filter(c => c.result === 'warn');
+  if (blocks.length) return 'Blocked: ' + blocks.map(c => (CHECK_NAMES[c.rule] || c.rule).toLowerCase()).join(', ');
+  if (warns.length) return `${warns.length} warning${warns.length > 1 ? 's' : ''}`;
+  return 'Ready to publish'; };
 async function vCreate() {
   if (!(await loadSignals())) return `<h1>New segment</h1>${errBox(S.calls[0])}`;
   const d = S.draft || (S.draft = blank());
   let h = `<h1>${d.id ? 'Edit ' + esc(d.name || d.id) : 'New segment'}</h1>
-  <p class="lede">Pick who you want to reach, then check it. Checking saves nothing. Publishing runs the same checks again before anything goes live.</p>
-  <div class="row" style="margin-bottom:16px"><span class="note">Try an example:</span>${[['pass', 'Passes'], ['dup', 'Near-duplicate'], ['sensitive', 'Sensitive signal'], ['proxy', 'Health proxy'], ['small', 'Too small'], ['purpose', 'Analytics-only signal'], ['clear', 'Clear']].map(([k, l]) => `<button class="btn sm" data-act="preset" data-p="${k}">${l}</button>`).join('')}</div>
+  <p class="lede">Checks also run on publish.</p>
+  <div class="row" style="margin-bottom:16px"><span class="note">Examples:</span>${[['pass', 'Passes'], ['dup', 'Near-duplicate'], ['sensitive', 'Sensitive signal'], ['proxy', 'Health proxy'], ['small', 'Too small'], ['purpose', 'Analytics-only signal'], ['clear', 'Clear']].map(([k, l]) => `<button class="btn sm" data-act="preset" data-p="${k}">${l}</button>`).join('')}</div>
   <div class="split"><div class="stack">
-  <div class="card"><h2>About this segment</h2><div class="grid2"><label class="field"><span>Name</span><input type="text" id="bName" value="${esc(d.name)}" placeholder="e.g. Car shoppers in India"></label>
-  <label class="field"><span>Description</span><input type="text" id="bDesc" value="${esc(d.description)}" placeholder="Who this is for, in a sentence"></label></div></div>
-  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Who to reach</h2>
-   <div class="row"><span class="note">Match</span><div class="seg"><button aria-pressed="${d.mode === 'all'}" data-act="mode" data-m="all">all of these</button><button aria-pressed="${d.mode === 'any'}" data-act="mode" data-m="any">any of these</button></div></div></div>
+  <div class="card"><h2>Details</h2><div class="grid2"><label class="field"><span>Name</span><input type="text" id="bName" value="${esc(d.name)}" placeholder="e.g. Car shoppers in India"></label>
+  <label class="field"><span>Description</span><input type="text" id="bDesc" value="${esc(d.description)}" placeholder="Optional"></label></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Targeting</h2>
+   <div class="row"><span class="note">Match</span><div class="seg"><button aria-pressed="${d.mode === 'all'}" data-act="mode" data-m="all">All</button><button aria-pressed="${d.mode === 'any'}" data-act="mode" data-m="any">Any</button></div></div></div>
   <div style="margin-top:12px">${d.conds.map((c, i) => { const s = sigOf(c.signal); return `<div class="cond">
-    <div><select data-k="signal" data-i="${i}" aria-label="What to target">${S.signals.map(x => `<option value="${x.id}" ${x.id === c.signal ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+    <div><select data-k="signal" data-i="${i}" aria-label="Signal">${S.signals.map(x => `<option value="${x.id}" ${x.id === c.signal ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
     <div class="note" style="margin-top:4px">${esc(s.source)}${s.sensitive ? ' · <span class="flag">sensitive</span>' : ''}${s.allowed_use !== 'ads' ? ' · <span class="flag">analytics only</span>' : ''}</div></div>
-    <select data-k="op" data-i="${i}" aria-label="Include or exclude"><option value="in" ${c.op === 'in' ? 'selected' : ''}>is</option><option value="not_in" ${c.op === 'not_in' ? 'selected' : ''}>is not</option></select>
+    <select data-k="op" data-i="${i}" aria-label="Operator"><option value="in" ${c.op === 'in' ? 'selected' : ''}>is</option><option value="not_in" ${c.op === 'not_in' ? 'selected' : ''}>is not</option></select>
     <div class="chips">${s.values.map(v => `<button class="chip" aria-pressed="${c.values.includes(v)}" data-act="tog" data-i="${i}" data-v="${esc(v)}">${esc(s.value_labels?.[v] ?? v)}</button>`).join('')}</div>
     <button class="x" data-act="rm" data-i="${i}" aria-label="Remove">×</button></div>`; }).join('')}</div>
-  <button class="btn sm" data-act="add" style="margin-top:6px">+ Add another condition</button></div>
-  ${S.token === 'demo-admin' ? `<div class="card"><label class="field"><span>Override reason (admins only)</span><input type="text" id="bOverride" value="${esc(d.override || '')}" placeholder="Why this small segment is needed (10+ characters)"></label><p class="note" style="margin:6px 0 0">Only lifts the minimum-size check. Sensitive-data and allowed-use blocks can't be overridden.</p></div>` : ''}
-  <div class="row"><button class="btn pri" data-act="dry">Check</button><button class="btn" data-act="save">${d.id ? 'Save changes as a draft' : 'Save draft'}</button>
+  <button class="btn sm" data-act="add" style="margin-top:6px">+ Add condition</button></div>
+  ${S.token === 'demo-admin' ? `<div class="card"><label class="field"><span>Override reason (admins only)</span><input type="text" id="bOverride" value="${esc(d.override || '')}" placeholder="Required, 10+ characters"></label><p class="note" style="margin:6px 0 0">Applies to the minimum-size check only.</p></div>` : ''}
+  <div class="row"><button class="btn pri" data-act="dry">Check</button><button class="btn" data-act="save">${d.id ? 'Save as draft' : 'Save draft'}</button>
    ${d.savedId ? `<button class="btn go" data-act="publish" data-id="${d.savedId}">Publish</button>` : ''}</div>
   ${S.msg ? `<div>${S.msg}</div>` : ''}
   </div><div class="side">`;
   const r = S.dry;
-  if (!r) h += `<div class="card note">Press <b>Check</b> to see whether this segment can go live, roughly how many people it reaches, and what consent it needs.</div>`;
+  if (!r) h += `<div class="card note">Run Check to see status, reach and consent.</div>`;
   else if (r.status !== 200) h += errBox(r);
-  else { const b = r.data, [t, sub] = VERDICT[b.status];
-    h += `<div class="card stack"><div class="banner ${b.status}">${t}<p>${sub}</p></div>
-    <p style="margin:0"><span class="note">Reads as:</span> ${esc(b.rule_text || '')}</p>
-    <div class="stats"><div class="stat"><span class="note">Reach a day</span><b>${esc(b.reach)}</b></div><div class="stat"><span class="note">Consent</span><b style="font-size:15px">${esc(CONSENT[b.consent_required] || b.consent_required)}</b></div></div>
-    ${b.modelled ? '<p class="note" style="margin:0">Uses a data science model, so someone from data science must publish it.</p>' : ''}
-    <div>${b.checks.map(c => `<div class="check"><span>${pill(c.result, RESULT[c.result] || c.result)}</span><div><b>${esc(CHECK_NAMES[c.rule] || c.rule)}</b>${c.detail ? `<div class="why">${esc(c.detail)}</div>` : ''}${c.suggestion ? `<div class="why"><i>${esc(c.suggestion)}</i></div>` : ''}${c.similar_to ? `<button class="btn sm" style="margin-top:6px" data-act="fork" data-id="${esc(c.similar_to)}">Copy that segment instead</button>` : ''}</div></div>`).join('')}</div></div>`; }
+  else { const b = r.data;
+    h += `<div class="card stack"><div class="banner ${b.status}">${verdict(b)}</div>
+    <div><div class="lbl">Rule</div>${esc(b.rule_text || '')}</div>
+    <div class="stats"><div class="stat"><span class="note">Reach / day</span><b>${esc(b.reach)}</b></div><div class="stat"><span class="note">Consent</span><b style="font-size:15px">${esc(CONSENT[b.consent_required] || b.consent_required)}</b></div></div>
+    ${b.modelled ? '<p class="note" style="margin:0">Modelled signal: publisher approval required.</p>' : ''}
+    <div>${b.checks.map(c => `<div class="check"><span>${pill(c.result, RESULT[c.result] || c.result)}</span><div><b>${esc(CHECK_NAMES[c.rule] || c.rule)}</b>${c.detail ? `<div class="why">${esc(c.detail)}</div>` : ''}${c.suggestion ? `<div class="why"><i>${esc(c.suggestion)}</i></div>` : ''}${c.similar_to ? `<button class="btn sm" style="margin-top:6px" data-act="fork" data-id="${esc(c.similar_to)}">Copy ${esc(c.similar_to)}</button>` : ''}</div></div>`).join('')}</div></div>`; }
   return h + '</div></div>';
 }
 
 /* ---------- Ad server sync (developer view) ---------- */
 function vSync() {
   const rows = Object.values(S.cache).sort((a, b) => a.id.localeCompare(b.id));
-  let h = `<h1>Ad server sync</h1><p class="lede">What the ad server sees. It asks for changes since its last bookmark, keeps its own copy and serves from that copy, so a failed pull never stops ads. It works with keys, not names. Calls here use the ad server's token.</p>
-  <div class="row"><button class="btn pri" data-act="pull">Pull changes</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Try the feed with my role</button><span class="note">Bookmark: <span class="key">${esc(S.cursor)}</span></span></div>`;
+  let h = `<h1>Ad server sync</h1><p class="lede">Change feed as read by the ad server (token: demo-adserver).</p>
+  <div class="row"><button class="btn pri" data-act="pull">Pull changes</button><button class="btn" data-act="pullfresh">Start from scratch</button><button class="btn" data-act="pullme">Pull as current role</button><span class="note">Cursor: <span class="key">${esc(S.cursor)}</span></span></div>`;
   const r = S.syncRes;
   if (r && r.status !== 200) h += `<div style="margin-top:14px">${errBox(r)}</div>`;
-  else if (r) h += `<div class="msg ok" style="margin-top:14px">${r.data.changes.length} change${r.data.changes.length === 1 ? '' : 's'} received.${r.data.changes.length ? '' : ' Nothing new: publish or retire a segment, then pull again.'}</div>
-    <div class="card" style="margin-top:12px">${r.data.changes.length ? r.data.changes.map(c => `<div class="feed"><b>${esc(c.op)}</b> <span class="key">${esc(c.id)}${c.version ? ' v' + c.version : ''} · ${esc(c.cursor)}</span>${c.rules ? `<ul class="rules">${ruleText(c.rules)}</ul>` : ''}</div>`).join('') : '<span class="note">No changes.</span>'}</div>`;
-  h += `<h3>Ad server's copy (${rows.length} live segments)</h3>${rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Version</th><th>Rules</th></tr></thead><tbody>${rows.map(s => `<tr><td class="key">${esc(s.id)}</td><td>v${s.version}</td><td><ul class="rules" style="margin:0">${ruleText(s.rules)}</ul></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Empty. Pull to load it.</p>'}`;
+  else if (r) h += `<div class="msg ok" style="margin-top:14px">${r.data.changes.length} change${r.data.changes.length === 1 ? '' : 's'} received.</div>
+    <div class="card" style="margin-top:12px">${r.data.changes.length ? r.data.changes.map(c => `<div class="feed"><b>${esc(c.op)}</b> <span class="key">${esc(c.id)}${c.version ? ' v' + c.version : ''} · ${esc(c.cursor)}</span>${c.rules ? `<ul class="rules">${ruleText(c.rules)}</ul>` : ''}</div>`).join('') : '<span class="note">No new changes.</span>'}</div>`;
+  h += `<h3>Local cache (${rows.length})</h3>${rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Version</th><th>Rules</th></tr></thead><tbody>${rows.map(s => `<tr><td class="key">${esc(s.id)}</td><td>v${s.version}</td><td><ul class="rules" style="margin:0">${ruleText(s.rules)}</ul></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Empty.</p>'}`;
   return h;
 }
 async function pull(fromScratch, asMe) {
@@ -312,10 +315,10 @@ async function pull(fromScratch, asMe) {
 const ACTIONS = { 'segment.created': 'Created', 'segment.forked': 'Copied', 'segment.edited': 'Edited', 'segment.published': 'Published', 'segment.retired': 'Retired', 'segment.published_with_override': 'Published with override', 'segment.migrated': 'Imported' };
 async function vAudit() {
   const r = await api('GET', '/v1/audit');
-  let h = `<h1>Activity</h1><p class="lede">Every change, with who made it and when. Only admins can see this.</p>`;
+  let h = `<h1>Activity</h1><p class="lede">Admin only.</p>`;
   if (r.status !== 200) return h + errBox(r);
   return h + `<div class="tblwrap"><table class="tbl"><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Segment</th><th>Note</th></tr></thead><tbody>${r.data.data.map(a => `<tr><td class="note">${esc(a.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(a.actor)}</td><td>${esc(ACTIONS[a.action] || a.action)}</td><td class="key">${esc(a.segment_id || '')}${a.version ? ' v' + a.version : ''}</td><td class="note">${esc(a.detail)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="row" style="margin-top:14px"><button class="btn sm" data-act="reset">Reset demo data</button><span class="note">Puts the sample segments back and clears all changes.</span></div>`;
+  <div class="row" style="margin-top:14px"><button class="btn sm" data-act="reset">Reset demo data</button></div>`;
 }
 
 /* ---------- API reference (developer view) ---------- */
@@ -337,10 +340,10 @@ function vDocs() {
   const ex1 = `curl -s ${o}/v1/segments?q=auto \\\n  -H "Authorization: Bearer demo-ops"`;
   const ex2 = `curl -s -X POST ${o}/v1/segments:dry-run \\\n  -H "Authorization: Bearer demo-ops" -H "Content-Type: application/json" \\\n  -d '{"rules":{"all":[{"signal":"page_category","in":["autos"]},{"signal":"geo_country","eq":"IN"}]}}'`;
   const ex3 = `curl -s "${o}/v1/sync?since=c_0" \\\n  -H "Authorization: Bearer demo-adserver"`;
-  return `<h1>API reference</h1><p class="lede">REST and JSON, versioned under /v1, grouped by the job each endpoint serves. This server is live, so the commands below work from any terminal.</p>
+  return `<h1>API reference</h1><p class="lede">REST/JSON, versioned under /v1.</p>
   <div class="split"><div class="card">${EPS.map(([g, list]) => `<h3>${g}</h3>${list.map(e => `<div class="ep"><span class="m ${e[0]}">${e[0]}</span><div><code>${esc(e[1])}</code><p>${esc(e[2])} · <i>${esc(e[3])}</i></p></div></div>`).join('')}`).join('')}</div>
-  <div class="card side"><h2>Try it</h2><p class="note">Send <code>Authorization: Bearer &lt;token&gt;</code>. Demo tokens: ${ROLES.map(r => `<code>${r[0]}</code>`).join(', ')}. In production these would be work sign-in for people and short-lived tokens for services.</p>
-  <p class="note">Errors have one shape: <code>{"error": {"code", "message", "detail"}}</code>. A 403 also names <code>required_role</code>.</p>
+  <div class="card side"><h2>Examples</h2><p class="note">Header: <code>Authorization: Bearer &lt;token&gt;</code>. Demo tokens: ${ROLES.map(r => `<code>${r[0]}</code>`).join(', ')}.</p>
+  <p class="note">Error format: <code>{"error": {"code", "message", "detail"}}</code>. 403 responses include <code>required_role</code>.</p>
   ${[ex1, ex2, ex3].map((x, i) => `<div class="codebox"><button class="btn sm copy" data-act="copy" data-i="${i}">Copy</button><pre>${esc(x)}</pre></div>`).join('')}</div></div>`;
 }
 
@@ -370,14 +373,14 @@ document.addEventListener('click', async e => {
   if (a === 'new') { S.draft = blank(); S.dry = null; return; }
   if (a === 'call') { S.active = S.calls.find(c => c.n === +b.dataset.n); renderInsp(); return; }
   if (a === 'search') { S.find = { q: $('fq').value, signal: $('fsig').value, status: $('fst').value }; S.selected = null; return render(); }
-  if (a === 'fork') { const r = await api('POST', `/v1/segments/${b.dataset.id}:fork`, {}); if (r.status === 201) { S.selected = r.data.segment.id; S.find = { q: '', signal: '', status: '' }; } S.msg = result(r, `Copied into a new draft that you own. Edit it, then publish.`); location.hash === '#find' ? render() : (location.hash = 'find'); return; }
+  if (a === 'fork') { const r = await api('POST', `/v1/segments/${b.dataset.id}:fork`, {}); if (r.status === 201) { S.selected = r.data.segment.id; S.find = { q: '', signal: '', status: '' }; } S.msg = result(r, `Copy created as a draft.`); location.hash === '#find' ? render() : (location.hash = 'find'); return; }
   if (a === 'edit') { const r = await api('GET', '/v1/segments/' + b.dataset.id); if (r.status !== 200) return; const s = r.data, rules = s.draft_rules || s.rules, mode = rules.all ? 'all' : 'any';
     S.draft = { id: s.id, name: s.name, description: s.description, mode, conds: rules[mode].map(c => { const op = 'in' in c ? 'in' : 'eq' in c ? 'in' : 'not_in'; return { signal: c.signal, op, values: 'eq' in c ? [String(c.eq)] : c[op === 'in' ? 'in' : 'not_in'] }; }) }; S.dry = null; location.hash = 'create'; return; }
   if (a === 'publish') { const body = {}; const ov = $('bOverride')?.value; if (ov) body.override_reason = ov;
     const r = await api('POST', `/v1/segments/${b.dataset.id}:publish`, body);
-    S.msg = result(r, `<b>Published.</b> It's live now, and the ad server picks it up on its next check.`);
+    S.msg = result(r, `Published.`);
     if (r.status === 200 && S.draft) S.draft.savedId = null; return render(); }
-  if (a === 'retire') { const r = await api('POST', `/v1/segments/${b.dataset.id}:retire`, {}); S.msg = result(r, `Retired. The ad server stops using it on its next check.`); return render(); }
+  if (a === 'retire') { const r = await api('POST', `/v1/segments/${b.dataset.id}:retire`, {}); S.msg = result(r, `Retired.`); return render(); }
   if (a === 'preset') { S.draft = b.dataset.p === 'clear' ? blank() : JSON.parse(JSON.stringify(PRESETS[b.dataset.p])); S.dry = null; return render(); }
   if (a === 'mode') { d.mode = b.dataset.m; return render(); }
   if (a === 'tog') { const c = d.conds[i], v = b.dataset.v; c.values = c.values.includes(v) ? c.values.filter(x => x !== v) : [...c.values, v]; return render(); }
@@ -388,7 +391,7 @@ document.addEventListener('click', async e => {
     const r = d.id ? await api('PATCH', '/v1/segments/' + d.id, { name: d.name, description: d.description, rules: rulesBody(d) })
                    : await api('POST', '/v1/segments', { name: d.name, description: d.description, rules: rulesBody(d) });
     if (r.status < 300) { d.savedId = r.data.segment.id; S.selected = d.savedId; }
-    S.msg = result(r, d.id ? `Changes saved as a draft.${r.data?.segment?.live_version ? ' Campaigns keep using the current version until you publish.' : ''}` : `Draft saved. Nothing is live until you publish, and publishing runs every check again.`);
+    S.msg = result(r, d.id ? `Saved as draft v${esc(r.data?.segment?.draft_version)}.${r.data?.segment?.live_version ? ` Live: v${r.data.segment.live_version}.` : ''}` : `Draft saved.`);
     return render(); }
   if (a === 'pull' || a === 'pullfresh' || a === 'pullme') { await pull(a === 'pullfresh', a === 'pullme'); return render(); }
   if (a === 'reset') { const r = await api('POST', '/v1/demo:reset', {}); S.cache = {}; S.cursor = 'c_0'; S.syncRes = null; S.selected = null; S.msg = ''; if (r.status === 200) render(); return; }

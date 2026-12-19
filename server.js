@@ -127,22 +127,22 @@ function runChecks(n, excludeId) {
   const sens = sigs.filter(s => s.sensitive);
   const proxy = audience && n.conds.some(c => c.op === 'in' && (SIG[c.signal].sensitive_values || []).some(v => c.values.includes(v)));
   if (sens.length) checks.push({ rule: 'sensitive_signals', result: 'block', overridable: false,
-    detail: `${sens.map(s => s.label).join(', ')} is a special category under GDPR Art. 9 and India's DPDP Act. It cannot be used for targeting.` });
+    detail: `${sens.map(s => s.label).join(', ')} is a special category (GDPR Art. 9, DPDP Act). Not allowed for targeting.` });
   else if (proxy) checks.push({ rule: 'sensitive_signals', result: 'block', overridable: false,
-    detail: 'Joining signals about people with Medical health pages builds a health profile of people.',
-    suggestion: 'Target Medical health pages on their own, without signals about people.' });
+    detail: 'Medical health pages combined with user-level signals.',
+    suggestion: 'Remove user-level signals.' });
   else checks.push({ rule: 'sensitive_signals', result: 'pass' });
 
   // 2. purpose limitation
   const wrongUse = sigs.filter(s => s.allowed_use !== 'ads');
   if (wrongUse.length) checks.push({ rule: 'purpose', result: 'block', overridable: false,
-    detail: `${wrongUse.map(s => s.label).join(', ')} was collected for analytics only and cannot be used for ads.` });
+    detail: `${wrongUse.map(s => s.label).join(', ')} is analytics-only. Not allowed for ads.` });
   else checks.push({ rule: 'purpose', result: 'pass' });
 
   // 3. minimum size
   const r = reach(n);
   if (r.users < MIN_REACH) checks.push({ rule: 'min_size', result: 'block', overridable: true,
-    detail: `Estimated reach ${r.range} is under the minimum. Small groups can identify people.`, suggestion: 'Remove a condition or widen its values.' });
+    detail: `Estimated reach ${r.range} is below the ${MIN_REACH / 1000}K minimum.`, suggestion: 'Remove a condition or add values.' });
   else checks.push({ rule: 'min_size', result: 'pass' });
 
   // 4. near-duplicates among live segments
@@ -154,14 +154,14 @@ function runChecks(n, excludeId) {
     if (!best || sim > best.sim) best = { id: s.id, name: s.name, sim };
   }
   if (best && best.sim >= 0.6) checks.push({ rule: 'near_duplicate', result: 'warn', overridable: true,
-    detail: `${Math.round(best.sim * 100)}% overlap with '${best.name}' (${best.id}).`, suggestion: `Copy '${best.name}' and adjust it instead.`, similar_to: best.id });
+    detail: `${Math.round(best.sim * 100)}% overlap with '${best.name}' (${best.id}).`, suggestion: 'Copy the existing segment instead.', similar_to: best.id });
   else checks.push({ rule: 'near_duplicate', result: 'pass' });
 
   // 5. consent: a segment inherits the strictest tag of its signals
   const consent = sigs.map(s => s.consent).sort((a, b) => CONSENT_ORDER.indexOf(b) - CONSENT_ORDER.indexOf(a))[0];
   checks.push({ rule: 'consent', result: 'info', detail: consent === 'none'
-    ? 'No user consent needed: contextual and request signals only.'
-    : `Only reaches people who gave ${consent.replace('_', '-')} consent. The data platform enforces this.` });
+    ? 'None required.'
+    : `Requires ${consent.replace('_', '-')} consent.` });
 
   const status = checks.some(c => c.result === 'block') ? 'blocked' : checks.some(c => c.result === 'warn') ? 'warn' : 'pass';
   return { status, rule_text: describe(n), reach: r.range, consent_required: consent, modelled: isModelled(n), checks };
@@ -279,7 +279,7 @@ route('POST', /^\/v1\/segments\/(seg_\d+):publish$/, ({ who, m, body }) => { nee
   if (!s.draft_version) throw new ApiError(409, 'nothing_to_publish', `${s.id} has no draft version to publish.`);
   const n = normalise(rulesOf(s.id, s.draft_version));
   if (isModelled(n) && !['publisher', 'admin'].includes(who.role))
-    throw new ApiError(403, 'forbidden', 'This segment uses a modelled signal. Data science (publisher) or an admin must publish it.', null, { required_role: ['publisher', 'admin'] });
+    throw new ApiError(403, 'forbidden', 'Uses a modelled signal. Requires publisher or admin to publish.', null, { required_role: ['publisher', 'admin'] });
   if (!isModelled(n)) ownerOrAdmin(who, s, 'publish');
   const result = runChecks(n, s.id);
   const blocking = result.checks.filter(c => c.result === 'block');
