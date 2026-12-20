@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: segments-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22.13.0"
+      - key: DATABASE_URL
+        sync: false # paste the Internal Database URL of a Render Postgres instance
